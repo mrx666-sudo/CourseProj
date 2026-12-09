@@ -1,5 +1,26 @@
 export type VfsFileKind = 'markdown' | 'html' | 'text';
 
+export interface AsciiMetaConfig {
+  text?: string;
+  piece?: string;
+  font?: string;
+  shadow?: string;
+  effect?: 'type' | 'glint' | 'still';
+  speed?: number;
+  color?: string | string[];
+  shadowColor?: string;
+  fps?: number;
+  delay?: number;
+  maxWidth?: number;
+}
+
+export interface VfsFileMeta {
+  title?: string;
+  description?: string;
+  ascii?: AsciiMetaConfig;
+  [key: string]: unknown;
+}
+
 export interface VfsFile {
   type: 'file';
   kind: VfsFileKind;
@@ -9,6 +30,7 @@ export interface VfsFile {
   mtime: string;
   raw: string;
   html?: string;
+  meta?: VfsFileMeta;
 }
 
 export interface VfsDir {
@@ -46,7 +68,7 @@ export interface CommandContext {
   write: (text: string, className?: string) => void;
   writeln: (text?: string, className?: string) => void;
   writeHtml: (html: string, className?: string) => void;
-  writeMarkdown: (html: string, sourcePath: string) => void;
+  writeMarkdown: (html: string, sourcePath: string, meta?: VfsFileMeta) => Promise<void> | void;
   writeError: (text: string) => void;
   clear: () => void;
   clearHistory: () => void;

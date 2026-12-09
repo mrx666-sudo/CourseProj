@@ -341,12 +341,13 @@ body,
    ========================================================================== */
 
 .md-rendered {
-  margin: 8px 0 12px;
-  padding: 12px 18px;
-  border-left: 2px solid var(--border);
+  margin: 10px auto 20px;
+  width: min(100%, 78ch);
+  padding: 18px 24px;
+  border: 1px solid var(--border);
   background: var(--bg-elevated);
-  border-radius: 0 4px 4px 0;
-  max-width: 88ch;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, 0.52);
   font-family:
     -apple-system,
     BlinkMacSystemFont,
@@ -358,7 +359,58 @@ body,
   line-height: 1.7;
   white-space: normal;
   word-break: break-word;
-  animation: md-reveal 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: md-reveal 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Centered ascii.rest intro hero & inline widget */
+.md-ascii-hero {
+  width: min(100%, 78ch);
+  margin: 10px auto 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  animation: md-reveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.live-ascii-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 4px;
+  overflow-x: auto;
+}
+
+.ascii-art-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.ascii-art-pre {
+  margin: 0;
+  font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.08;
+  color: var(--accent);
+  white-space: pre;
+  user-select: text;
+}
+
+.ascii-art-pre.is-piece {
+  font-size: 10px;
+  line-height: 1.05;
+  color: var(--cyan);
+}
+
+.ascii-art-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
 }
 
 @keyframes md-reveal {

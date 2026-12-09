@@ -1,3 +1,6 @@
+import { BUILTIN_ASCII_PIECES, mountAsciiArt } from './ascii-art';
+import type { AsciiMetaConfig } from './types';
+
 export interface SandboxHostHooks {
   execCommand: (cmd: string) => Promise<void>;
   setTheme: (theme: string) => boolean;
@@ -77,6 +80,8 @@ export interface TermBlockApi {
   timeline: (items: TimelineItem[]) => HTMLElement;
   cards: (items: CardItem[]) => HTMLElement;
   clock: (opts?: ClockOptions) => HTMLElement;
+  ascii: (input: string | AsciiMetaConfig) => HTMLElement;
+  asciiPieces: readonly string[];
   window: {
     shake: () => void;
     glitch: () => void;
@@ -731,6 +736,20 @@ export class SandboxRunner {
         run.hasPersistentResources = true;
         return box;
       },
+      ascii: (input) => {
+        const cfg: AsciiMetaConfig = typeof input === 'string' ? { text: input } : input;
+        const wrap = document.createElement('div');
+        wrap.className = 'live-ascii-wrap';
+        mountEl.appendChild(wrap);
+        mountEl.hidden = false;
+        const mounted = mountAsciiArt(wrap, cfg, { defaultEffect: 'glint' });
+        registerCleanup(() => {
+          mounted.stop();
+          wrap.remove();
+        }, true);
+        return wrap;
+      },
+      asciiPieces: BUILTIN_ASCII_PIECES,
       window: {
         shake: () => this.host.triggerWindowFx('shake'),
         glitch: () => this.host.triggerWindowFx('glitch'),

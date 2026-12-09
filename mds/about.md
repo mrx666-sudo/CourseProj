@@ -1,7 +1,17 @@
+---
+title: About Me
+ascii:
+  text: ABOUT ME
+  font: slim
+  shadow: rounded
+  effect: type
+  color: ["#7aa2f7", "#bb9af7", "#7dcfff"]
+---
+
 # about.md
 
 > 静态自我介绍太无聊——下面这几小段 TypeScript 会直接把个人名片、实时时钟与技能条投射到页面上。
-> 点击代码块右上角 `✎ edit` 可现场改写并按 `Ctrl+Enter` 生效，输入 `reset` 一键复原。
+> 代码默认折叠，点击头部即可展开或点 `✎ edit` 现场改写（`Ctrl+Enter` 运行），输入 `reset` 一键复原。
 
 ```ts live
 term.profile({

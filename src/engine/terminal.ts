@@ -1,10 +1,11 @@
+import { mountAsciiArt } from './ascii-art';
 import { AutoPilot } from './autopilot';
 import { createBuiltinCommands } from './commands';
 import { HtmlRouter } from './html-router';
 import { parseCommandLine } from './parser';
 import { Readline, type CompletionResult } from './readline';
 import { decodeBase64Utf8, SandboxRunner } from './sandbox-runner';
-import type { CommandContext, CommandDefinition, TerminalConfig, VfsDir } from './types';
+import type { CommandContext, CommandDefinition, TerminalConfig, VfsDir, VfsFileMeta } from './types';
 import { VirtualFileSystem } from './vfs';
 
 const STORAGE_HISTORY_KEY = 'htmlterminal:history';
@@ -87,6 +88,8 @@ export class TerminalEngine {
   private isExecuting = false;
   private isBootTyping = false;
   private skipBootTyping: (() => void) | null = null;
+  private asciiIntroCleanups: Array<() => void> = [];
+  private skipAsciiIntro: (() => void) | null = null;
 
   constructor(options: TerminalEngineOptions) {
     this.container = options.container;
@@ -255,6 +258,19 @@ export class TerminalEngine {
 
     const updatedNode = this.vfs.getNode(changedPath);
     if (updatedNode && updatedNode.type === 'file' && updatedNode.kind === 'markdown' && updatedNode.html) {
+      const existingHeroes = this.outputEl.querySelectorAll<HTMLElement>('.md-ascii-hero');
+      existingHeroes.forEach((hero) => {
+        if (hero.getAttribute('data-source') !== changedPath) return;
+        this.clearAsciiIntros();
+        hero.innerHTML = '';
+        if (updatedNode.meta?.ascii) {
+          const mounted = mountAsciiArt(hero, updatedNode.meta.ascii, { defaultEffect: 'type' });
+          this.asciiIntroCleanups.push(mounted.stop);
+        } else {
+          hero.remove();
+        }
+      });
+
       const articles = this.outputEl.querySelectorAll<HTMLElement>('article.md-rendered');
       articles.forEach((article) => {
         if (article.getAttribute('data-source') !== changedPath) return;
@@ -350,10 +366,13 @@ export class TerminalEngine {
       }
     });
 
-    // Global keydown: skip boot MOTD typewriter or refocus terminal on typing
+    // Global keydown: skip boot MOTD / ASCII intro or refocus terminal on typing
     window.addEventListener('keydown', (e) => {
       if (this.skipBootTyping) {
         this.skipBootTyping();
+      }
+      if (this.skipAsciiIntro) {
+        this.skipAsciiIntro();
       }
       if (this.router.active || this.isWindowHidden?.()) return;
       if (e.metaKey || e.altKey) return;
@@ -486,6 +505,7 @@ export class TerminalEngine {
 
     this.isExecuting = true;
     this.readline.setVisible(false);
+    let renderedMarkdown = false;
 
     try {
       let exitCode = 0;
@@ -550,13 +570,14 @@ export class TerminalEngine {
                 this.appendHtmlBlock(html, className);
               }
             },
-            writeMarkdown: (html, sourcePath) => {
+            writeMarkdown: async (html, sourcePath, meta) => {
               if (isPipedOut) {
                 const tmp = document.createElement('div');
                 tmp.innerHTML = html;
                 capturedOut += `${tmp.textContent ?? ''}\n`;
               } else {
-                this.appendMarkdownBlock(html, sourcePath);
+                renderedMarkdown = true;
+                await this.appendMarkdownBlock(html, sourcePath, meta);
               }
             },
             writeError: (text) => {
@@ -595,9 +616,16 @@ export class TerminalEngine {
       this.readline.refreshPrompt();
       this.updateTitle();
       this.emitStatus();
-      this.scrollToBottom();
-      if (!this.router.active && !this.isWindowHidden?.()) {
-        this.readline.focus();
+      if (renderedMarkdown) {
+        this.scrollToTop();
+        if (!this.router.active && !this.isWindowHidden?.()) {
+          this.readline.focus(false);
+        }
+      } else {
+        this.scrollToBottom();
+        if (!this.router.active && !this.isWindowHidden?.()) {
+          this.readline.focus(true);
+        }
       }
     }
   }
@@ -692,19 +720,74 @@ export class TerminalEngine {
     this.outputEl.appendChild(div);
   }
 
-  private appendMarkdownBlock(html: string, sourcePath: string): void {
+  private async appendMarkdownBlock(html: string, sourcePath: string, meta?: VfsFileMeta): Promise<void> {
+    this.scrollToTop();
+
+    if (meta?.ascii) {
+      const hero = document.createElement('div');
+      hero.className = 'md-ascii-hero';
+      hero.setAttribute('data-source', sourcePath);
+      this.outputEl.appendChild(hero);
+
+      const mounted = mountAsciiArt(hero, meta.ascii, { defaultEffect: 'type' });
+      this.asciiIntroCleanups.push(mounted.stop);
+      this.scrollToTop();
+
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const waitMs = reduced ? 0 : mounted.introDurationMs;
+
+      if (waitMs > 0) {
+        await new Promise<void>((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            window.clearTimeout(timer);
+            if (this.skipAsciiIntro === finish) {
+              this.skipAsciiIntro = null;
+            }
+            resolve();
+          };
+          const timer = window.setTimeout(finish, waitMs);
+          this.skipAsciiIntro = finish;
+        });
+      }
+    }
+
     const wrapper = document.createElement('article');
     wrapper.className = 'md-rendered';
     wrapper.setAttribute('data-source', sourcePath);
     wrapper.innerHTML = html;
     this.outputEl.appendChild(wrapper);
     this.sandbox.hydrateArticle(wrapper);
+    this.scrollToTop();
+  }
+
+  private clearAsciiIntros(): void {
+    if (this.skipAsciiIntro) {
+      this.skipAsciiIntro();
+    }
+    for (const stop of this.asciiIntroCleanups) {
+      try {
+        stop();
+      } catch {
+        // ignore
+      }
+    }
+    this.asciiIntroCleanups = [];
   }
 
   private clearScreen(): void {
+    this.clearAsciiIntros();
     this.sandbox.stopAll();
     this.outputEl.innerHTML = '';
-    this.scrollToBottom();
+    this.scrollToTop();
+  }
+
+  private scrollToTop(): void {
+    window.requestAnimationFrame(() => {
+      this.container.scrollTop = 0;
+    });
   }
 
   private scrollToBottom(): void {

@@ -16,5 +16,8 @@
     "typescript": "^5.8.0",
     "vite": "^6.2.0",
     "vite-plugin-singlefile": "^2.2.0"
+  },
+  "dependencies": {
+    "ascii.rest": "^0.4.0"
   }
 }

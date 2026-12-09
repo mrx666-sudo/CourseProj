@@ -9,6 +9,27 @@ export interface VfsPluginOptions {
   rootDir?: string;
 }
 
+export interface AsciiMetaConfig {
+  text?: string;
+  piece?: string;
+  font?: string;
+  shadow?: string;
+  effect?: 'type' | 'glint' | 'still';
+  speed?: number;
+  color?: string | string[];
+  shadowColor?: string;
+  fps?: number;
+  delay?: number;
+  maxWidth?: number;
+}
+
+export interface VfsFileMeta {
+  title?: string;
+  description?: string;
+  ascii?: AsciiMetaConfig;
+  [key: string]: unknown;
+}
+
 export interface SerializedVfsFile {
   type: 'file';
   kind: 'markdown' | 'html' | 'text';
@@ -18,6 +39,7 @@ export interface SerializedVfsFile {
   mtime: string;
   raw: string;
   html?: string;
+  meta?: VfsFileMeta;
 }
 
 export interface SerializedVfsDir {
@@ -236,6 +258,116 @@ async function compileMarkdown(
   return html;
 }
 
+function parseYamlScalar(rawValue: string): unknown {
+  const v = rawValue.trim();
+  if (!v) return '';
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  if (/^-?\d+(?:\.\d+)?$/.test(v)) return Number(v);
+  if (v.startsWith('[') && v.endsWith(']')) {
+    const inner = v.slice(1, -1).trim();
+    if (!inner) return [];
+    return inner
+      .split(',')
+      .map((item) => {
+        const cleaned = item.trim();
+        if (
+          (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+          (cleaned.startsWith("'") && cleaned.endsWith("'"))
+        ) {
+          return cleaned.slice(1, -1);
+        }
+        return cleaned;
+      })
+      .filter(Boolean);
+  }
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    return v.slice(1, -1);
+  }
+  return v;
+}
+
+function parseFrontmatter(raw: string): { meta?: VfsFileMeta; body: string } {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    return { body: raw };
+  }
+
+  const yamlBlock = match[1];
+  const body = raw.slice(match[0].length);
+  const flat: Record<string, unknown> = {};
+  let currentNestedKey: string | null = null;
+
+  for (const line of yamlBlock.split(/\r?\n/)) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+
+    // Nested property under a parent key (e.g., `  font: slim`)
+    const nestedMatch = line.match(/^[ \t]+([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (nestedMatch && currentNestedKey) {
+      const parent = flat[currentNestedKey];
+      if (parent && typeof parent === 'object' && !Array.isArray(parent)) {
+        (parent as Record<string, unknown>)[nestedMatch[1]] = parseYamlScalar(nestedMatch[2]);
+      }
+      continue;
+    }
+
+    const topMatch = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (!topMatch) continue;
+
+    const key = topMatch[1];
+    const valuePart = topMatch[2].trim();
+    if (!valuePart) {
+      flat[key] = {};
+      currentNestedKey = key;
+    } else {
+      flat[key] = parseYamlScalar(valuePart);
+      currentNestedKey = null;
+    }
+  }
+
+  // Normalize ascii config from either nested `ascii: { ... }` or shorthand `ascii: "TEXT"` + `asciiFont`, etc.
+  const meta: VfsFileMeta = { ...flat };
+  let asciiCfg: AsciiMetaConfig | undefined;
+
+  if (typeof flat.ascii === 'string' && flat.ascii.trim()) {
+    asciiCfg = { text: flat.ascii.trim() };
+  } else if (flat.ascii && typeof flat.ascii === 'object' && !Array.isArray(flat.ascii)) {
+    asciiCfg = { ...(flat.ascii as AsciiMetaConfig) };
+  }
+
+  const shorthandKeys: Array<[string, keyof AsciiMetaConfig]> = [
+    ['asciiText', 'text'],
+    ['asciiPiece', 'piece'],
+    ['asciiFont', 'font'],
+    ['asciiShadow', 'shadow'],
+    ['asciiEffect', 'effect'],
+    ['asciiSpeed', 'speed'],
+    ['asciiColor', 'color'],
+    ['asciiShadowColor', 'shadowColor'],
+    ['asciiFps', 'fps'],
+    ['asciiDelay', 'delay'],
+    ['asciiMaxWidth', 'maxWidth'],
+  ];
+
+  for (const [srcKey, targetKey] of shorthandKeys) {
+    if (flat[srcKey] !== undefined) {
+      asciiCfg = asciiCfg ?? {};
+      (asciiCfg as Record<string, unknown>)[targetKey] = flat[srcKey];
+    }
+  }
+
+  if (asciiCfg && (asciiCfg.text || asciiCfg.piece)) {
+    meta.ascii = asciiCfg;
+  } else {
+    delete meta.ascii;
+  }
+
+  return {
+    meta: Object.keys(meta).length > 0 ? meta : undefined,
+    body,
+  };
+}
+
 function classifyKind(fileName: string): 'markdown' | 'html' | 'text' | 'asset' {
   const ext = path.extname(fileName).toLowerCase();
   if (ext === '.md' || ext === '.markdown') return 'markdown';
@@ -290,7 +422,11 @@ async function scanDirectory(absDir: string, rootAbsDir: string, vfsPath: string
     };
 
     if (kind === 'markdown') {
-      fileNode.html = await compileMarkdown(raw, childAbs, rootAbsDir, vfsPath);
+      const { meta, body } = parseFrontmatter(raw);
+      if (meta) {
+        fileNode.meta = meta;
+      }
+      fileNode.html = await compileMarkdown(body, childAbs, rootAbsDir, vfsPath);
     }
 
     dirNode.children[entry.name] = fileNode;

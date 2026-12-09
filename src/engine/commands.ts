@@ -181,7 +181,7 @@ function createCatCommand(): CommandDefinition {
     name: 'cat',
     summary: 'Render Markdown, route to HTML page, or print file contents',
     usage: 'cat [-n] [--raw] <file...>',
-    execute(ctx) {
+    async execute(ctx) {
       let lineNumbers = false;
       let rawMode = false;
       const files: string[] = [];
@@ -208,6 +208,8 @@ function createCatCommand(): CommandDefinition {
       }
 
       let exitCode = 0;
+      let clearedForMarkdown = false;
+
       for (const target of files) {
         const node = ctx.vfs.getNode(target);
         if (!node) {
@@ -234,9 +236,13 @@ function createCatCommand(): CommandDefinition {
           continue;
         }
 
-        // Markdown file -> render inline inside the terminal!
+        // Markdown file -> auto-clear first, then render ASCII intro (if meta.ascii) + centered Markdown
         if (node.kind === 'markdown' && node.html !== undefined) {
-          ctx.writeMarkdown(node.html, node.path);
+          if (!clearedForMarkdown) {
+            ctx.clear();
+            clearedForMarkdown = true;
+          }
+          await ctx.writeMarkdown(node.html, node.path, node.meta);
           continue;
         }
 
@@ -268,7 +274,7 @@ function createOpenCommand(): CommandDefinition {
     name: 'open',
     summary: 'Open an HTML/Markdown file or external URL',
     usage: 'open <file | url>',
-    execute(ctx) {
+    async execute(ctx) {
       const target = ctx.args[0];
       if (!target) {
         ctx.writeError('open: missing operand');
@@ -294,7 +300,8 @@ function createOpenCommand(): CommandDefinition {
         return 0;
       }
       if (node.kind === 'markdown' && node.html !== undefined) {
-        ctx.writeMarkdown(node.html, node.path);
+        ctx.clear();
+        await ctx.writeMarkdown(node.html, node.path, node.meta);
         return 0;
       }
       ctx.writeln(node.raw);

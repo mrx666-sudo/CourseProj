@@ -10,6 +10,9 @@
   - 支持管道 `|`、链式控制 `&&` / `||` / `;`、引号/转义、环境变量 `$PWD` / `$USER` / `$?`。
   - 完整 Readline 快捷键：`Ctrl+A/E`、`Alt+B/F`、`Ctrl+U/K/W/Y`、`Ctrl+L`、`Ctrl+C`、`Ctrl+R` 历史反向搜索、`↑/↓` 历史翻阅。
   - 内置命令：`ls`、`cd`、`pwd`、`cat`、`open`、`tree`、`find`、`grep`、`head`、`tail`、`wc`、`echo`、`clear`、`history`、`theme`、`auto`、`reset`、`help`、`whoami`、`hostname`、`uname`、`date`、`env`、`which`。
+- **居中阅读 + 自动清屏 + `ascii.rest` 开场艺术字**：
+  - `cat <file.md>` 在交互模式下会自动先执行 `clear`，再以居中卡片排版渲染文档（管道或 `--raw` / `-n` 仍输出纯文本）。
+  - 支持在 `.md` 顶部 YAML Frontmatter 声明 `ascii` 效果，`cat` 时先播放 `ascii.rest` 艺术字（或动态 ASCII 场景），随后再展开渲染 Markdown 正文（任意按键可立即跳过等待）。
 - **HTML 自动路由**：`cat xxx.html` 自动以 `#/view/<path>` Hash 路由切换至全屏内联预览，`ESC`、返回按钮或浏览器后退均可无缝回到终端。
 - **桌面级动效浮动窗口**：玻璃拟态窗口、主题联动氛围背景、5 套内置配色（`tokyo-night` / `catppuccin` / `gruvbox` / `dracula` / `phosphor`）、标题栏拖拽、右下角缩放、最小化收纳至底部 Dock、双击标题栏最大化。
 - **打字机与自动演示模式 (`AutoPilot`)**：开机 MOTD 打字机输出；终端空闲且鼠标静止 ~2.5s（或输入 `auto`）自动演练随机敲入 → 停顿 ~0.5s → 删除（2–3 次）→ 执行一条 → 每 ~5s 循环，打开 `.html` 后约 5s 自动 `ESC` 退出；任意真实交互立即礼让接管。
@@ -123,7 +126,42 @@ term.clock({
 });
 ```
 
-### 3. 界面干预、背景特效与生命周期 API
+#### `term.ascii(text | config)` — `ascii.rest` 艺术字与动态 ASCII 小组件
+```ts live
+// 方式一：艺术字 Banner（支持 block / slim / tall / bold / round / wide / mixed / italic 字体）
+term.ascii({
+  text: 'HELLO',
+  font: 'slim',
+  shadow: 'rounded',       // double | single | heavy | rounded | ascii | none
+  effect: 'glint',         // glint | type | still
+  color: ['#7aa2f7', '#bb9af7', '#7dcfff'],
+});
+
+// 方式二：内置动态 ASCII 场景（donut / cube / galaxy / black-hole / matrix-rain / aurora / bonsai / campfire / cat / coffee / digital-clock / dna-helix / earth / fireflies / synthwave）
+term.ascii({ piece: 'donut', fps: 24 });
+```
+
+### 3. Markdown Frontmatter `meta` 支持（`cat` 开场 ASCII 艺术字）
+
+在任意 `.md` 文件顶部添加 YAML Frontmatter，执行 `cat` 时会自动清屏、先渲染 `ascii.rest` 效果，再展开居中 Markdown 正文：
+
+```markdown
+---
+title: About Me
+ascii:
+  text: ABOUT ME
+  font: slim               # block | slim | tall | bold | round | wide | mixed | italic
+  shadow: rounded          # double | single | heavy | rounded | ascii | none
+  effect: type             # type（逐字打出）| glint（扫光）| still
+  speed: 1.25
+  color: ["#7aa2f7", "#bb9af7", "#7dcfff"]
+  delay: 900               # 可选：展开正文前等待毫秒数（默认按打字时长自动计算）
+---
+```
+
+也支持扁平简写（`ascii: HELLO` + `asciiFont` / `asciiShadow` / `asciiEffect` / `asciiColor`）或动态场景（`ascii: { piece: donut }`）。
+
+### 4. 界面干预、背景特效与生命周期 API
 
 | API | 说明 |
 | :--- | :--- |

@@ -1,3 +1,12 @@
+---
+title: Shortcuts
+ascii:
+  text: KEYS
+  font: italic
+  shadow: rounded
+  effect: type
+---
+
 # Terminal Shortcuts
 
 - `Tab`：自动补全命令或路径；多个候选时连按两次 `Tab` 列出全部候选项

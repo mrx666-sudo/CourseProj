@@ -100,9 +100,11 @@ export class Readline {
     this.render();
   }
 
-  focus(): void {
+  focus(scrollToBottom = true): void {
     this.hiddenInput.focus({ preventScroll: true });
-    this.hooks.onScrollToBottom();
+    if (scrollToBottom) {
+      this.hooks.onScrollToBottom();
+    }
   }
 
   blur(): void {
