@@ -34,6 +34,33 @@ export interface ProfileData {
   links?: ProfileLink[];
 }
 
+export interface StatItem {
+  label: string;
+  value: string | number;
+  hint?: string;
+}
+
+export interface TimelineItem {
+  time: string;
+  title: string;
+  subtitle?: string;
+  detail?: string;
+}
+
+export interface CardItem {
+  title: string;
+  desc?: string;
+  tag?: string;
+  url?: string;
+  cmd?: string;
+}
+
+export interface ClockOptions {
+  label?: string;
+  timeZone?: string;
+  showSeconds?: boolean;
+}
+
 export interface TermBlockApi {
   exec: (cmd: string) => Promise<void>;
   theme: (name: string) => boolean;
@@ -46,6 +73,10 @@ export interface TermBlockApi {
   banner: (headline: string, subtitle?: string) => void;
   profile: (data: ProfileData) => HTMLElement;
   skills: (items: Array<[string, number]>) => HTMLElement;
+  stats: (items: StatItem[]) => HTMLElement;
+  timeline: (items: TimelineItem[]) => HTMLElement;
+  cards: (items: CardItem[]) => HTMLElement;
+  clock: (opts?: ClockOptions) => HTMLElement;
   window: {
     shake: () => void;
     glitch: () => void;
@@ -558,6 +589,142 @@ export class SandboxRunner {
         mountEl.hidden = false;
         run.hasPersistentResources = true;
         return wrap;
+      },
+      stats: (items) => {
+        const grid = document.createElement('div');
+        grid.className = 'live-stats-grid';
+
+        for (const item of items) {
+          const cell = document.createElement('div');
+          cell.className = 'live-stat-cell';
+          cell.innerHTML = [
+            `<div class="live-stat-value">${escapeHtml(String(item.value))}</div>`,
+            `<div class="live-stat-label">${escapeHtml(item.label)}</div>`,
+            item.hint ? `<div class="live-stat-hint">${escapeHtml(item.hint)}</div>` : '',
+          ].join('');
+          grid.appendChild(cell);
+        }
+
+        mountEl.appendChild(grid);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return grid;
+      },
+      timeline: (items) => {
+        const list = document.createElement('div');
+        list.className = 'live-timeline';
+
+        for (const item of items) {
+          const row = document.createElement('div');
+          row.className = 'live-timeline-item';
+          row.innerHTML = [
+            '<div class="live-timeline-dot" aria-hidden="true"></div>',
+            '<div class="live-timeline-body">',
+            `  <div class="live-timeline-head"><span class="live-timeline-title">${escapeHtml(item.title)}</span><span class="live-timeline-time">${escapeHtml(item.time)}</span></div>`,
+            item.subtitle ? `  <div class="live-timeline-sub">${escapeHtml(item.subtitle)}</div>` : '',
+            item.detail ? `  <div class="live-timeline-detail">${escapeHtml(item.detail)}</div>` : '',
+            '</div>',
+          ].join('');
+          list.appendChild(row);
+        }
+
+        mountEl.appendChild(list);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return list;
+      },
+      cards: (items) => {
+        const grid = document.createElement('div');
+        grid.className = 'live-cards-grid';
+
+        for (const item of items) {
+          const isInteractive = Boolean(item.url || item.cmd);
+          const el = item.url ? document.createElement('a') : document.createElement('div');
+          el.className = isInteractive ? 'live-card is-clickable' : 'live-card';
+
+          if (item.url && el instanceof HTMLAnchorElement) {
+            el.href = item.url;
+            el.target = '_blank';
+            el.rel = 'noopener noreferrer';
+          } else if (item.cmd) {
+            el.setAttribute('role', 'button');
+            el.tabIndex = 0;
+            const runCmd = () => void this.host.execCommand(item.cmd!);
+            el.addEventListener('click', runCmd);
+            el.addEventListener('keydown', (e: Event) => {
+              const ke = e as KeyboardEvent;
+              if (ke.key === 'Enter' || ke.key === ' ') {
+                ke.preventDefault();
+                runCmd();
+              }
+            });
+          }
+
+          const arrow = item.url ? '↗' : item.cmd ? '↵' : '';
+          el.innerHTML = [
+            '<div class="live-card-head">',
+            `  <span class="live-card-title">${escapeHtml(item.title)}</span>`,
+            item.tag ? `  <span class="live-card-tag">${escapeHtml(item.tag)}</span>` : '',
+            arrow ? `  <span class="live-card-arrow">${arrow}</span>` : '',
+            '</div>',
+            item.desc ? `<div class="live-card-desc">${escapeHtml(item.desc)}</div>` : '',
+          ].join('');
+
+          grid.appendChild(el);
+        }
+
+        mountEl.appendChild(grid);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return grid;
+      },
+      clock: (opts = {}) => {
+        const box = document.createElement('div');
+        box.className = 'live-clock';
+        const label = opts.label ?? 'LOCAL TIME';
+        const showSeconds = opts.showSeconds ?? true;
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'live-clock-label';
+        labelEl.textContent = label;
+
+        const timeEl = document.createElement('span');
+        timeEl.className = 'live-clock-time';
+
+        const dateEl = document.createElement('span');
+        dateEl.className = 'live-clock-date';
+
+        box.append(labelEl, timeEl, dateEl);
+
+        const renderTime = () => {
+          const now = new Date();
+          try {
+            timeEl.textContent = now.toLocaleTimeString('en-GB', {
+              timeZone: opts.timeZone,
+              hour: '2-digit',
+              minute: '2-digit',
+              second: showSeconds ? '2-digit' : undefined,
+              hour12: false,
+            });
+            dateEl.textContent = now.toLocaleDateString('en-CA', {
+              timeZone: opts.timeZone,
+            });
+          } catch {
+            timeEl.textContent = now.toTimeString().slice(0, showSeconds ? 8 : 5);
+            dateEl.textContent = now.toISOString().slice(0, 10);
+          }
+        };
+
+        renderTime();
+        const timerId = window.setInterval(() => {
+          if (isCurrent()) renderTime();
+        }, 1000);
+        registerCleanup(() => window.clearInterval(timerId), true);
+
+        mountEl.appendChild(box);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return box;
       },
       window: {
         shake: () => this.host.triggerWindowFx('shake'),
