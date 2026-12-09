@@ -8,12 +8,13 @@ export interface HtmlRouterCallbacks {
 
 export class HtmlRouter {
   private readonly container: HTMLElement;
-  private readonly frame: HTMLIFrameElement;
+  private frame: HTMLIFrameElement;
   private readonly pathLabel: HTMLElement;
   private readonly backBtn: HTMLButtonElement;
   private readonly vfs: VfsApi;
   private readonly callbacks: HtmlRouterCallbacks;
   private isOpen = false;
+  private currentPath: string | null = null;
 
   constructor(vfs: VfsApi, callbacks: HtmlRouterCallbacks = {}) {
     this.vfs = vfs;
@@ -59,10 +60,10 @@ export class HtmlRouter {
 
   open(file: VfsFile): void {
     const targetHash = `${HASH_PREFIX}${encodeURIComponent(file.path)}`;
+    this.showFile(file);
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
-    this.showFile(file);
   }
 
   close(): void {
@@ -96,24 +97,42 @@ export class HtmlRouter {
   }
 
   private showFile(file: VfsFile): void {
+    if (this.isOpen && this.currentPath === file.path) {
+      return;
+    }
+
     this.isOpen = true;
+    this.currentPath = file.path;
     this.pathLabel.textContent = file.path;
-    const escBridge = `<script>window.addEventListener('keydown',function(e){if(e.key==='Escape'){window.parent.postMessage('htmlterminal:close','*');}});</script>`;
-    const htmlWithBridge = /<\/body>/i.test(file.raw)
-      ? file.raw.replace(/<\/body>/i, `${escBridge}</body>`)
-      : `${file.raw}${escBridge}`;
-    this.frame.srcdoc = htmlWithBridge;
+
+    // Unhide container BEFORE creating/loading the iframe so Chromium attaches its browsing context cleanly
     this.container.hidden = false;
     this.container.setAttribute('aria-hidden', 'false');
     document.body.classList.add('viewer-open');
     document.title = `${file.name} — HTMLTerminal`;
+
+    const escBridge = `<script>window.addEventListener('keydown',function(e){if(e.key==='Escape'){window.parent.postMessage('htmlterminal:close','*');}});</script>`;
+    const htmlWithBridge = /<\/body>/i.test(file.raw)
+      ? file.raw.replace(/<\/body>/i, `${escBridge}</body>`)
+      : `${file.raw}${escBridge}`;
+
+    const freshFrame = document.createElement('iframe');
+    freshFrame.id = 'viewer-frame';
+    freshFrame.className = 'viewer-frame';
+    freshFrame.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-modals');
+    freshFrame.title = file.name;
+    freshFrame.srcdoc = htmlWithBridge;
+
+    this.frame.replaceWith(freshFrame);
+    this.frame = freshFrame;
   }
 
   private hide(): void {
     this.isOpen = false;
+    this.currentPath = null;
     this.container.hidden = true;
     this.container.setAttribute('aria-hidden', 'true');
-    this.frame.srcdoc = '';
+    this.frame.removeAttribute('srcdoc');
     document.body.classList.remove('viewer-open');
     this.callbacks.onClose?.();
   }
