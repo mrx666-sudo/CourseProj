@@ -503,6 +503,49 @@ body,
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-size: 11px;
   color: var(--fg-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.md-code-header:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.md-code-block.is-collapsed .md-pre,
+.md-code-block.is-collapsed .md-code-editor {
+  display: none;
+}
+
+.md-code-block.is-collapsed .md-code-header {
+  border-bottom-color: transparent;
+}
+
+.md-code-block.is-collapsed .md-run-mount:not([hidden]),
+.md-code-block.is-collapsed .md-run-output:not([hidden]) {
+  border-top: 1px solid var(--border);
+}
+
+.md-code-chevron {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--fg-muted);
+  transform: rotate(90deg);
+  transition: transform 0.18s ease, color 0.15s ease;
+}
+
+.md-code-block.is-collapsed .md-code-chevron {
+  transform: rotate(0deg);
+}
+
+.md-code-header:hover .md-code-chevron {
+  color: var(--accent);
+}
+
+.md-code-lines {
+  color: var(--fg-muted);
+  opacity: 0.72;
+  font-size: 10px;
 }
 
 .md-code-meta {

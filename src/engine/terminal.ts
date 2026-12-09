@@ -278,7 +278,7 @@ export class TerminalEngine {
     this.container.addEventListener('mouseup', (e) => {
       if (this.router.active) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('a, button, textarea, input, select, .md-run-mount')) return;
+      if (target?.closest('a, button, textarea, input, select, .md-code-header, .md-run-mount')) return;
       const selection = window.getSelection()?.toString();
       if (selection && selection.length > 0) return;
       this.readline.focus();
@@ -327,6 +327,16 @@ export class TerminalEngine {
           this.sandbox.toggleEdit(blockEl);
           return;
         }
+      }
+
+      const codeHeader = target.closest<HTMLElement>('.md-code-header');
+      if (codeHeader) {
+        const blockEl = codeHeader.closest<HTMLElement>('.md-code-block');
+        if (blockEl) {
+          const isCollapsed = blockEl.classList.toggle('is-collapsed');
+          codeHeader.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+        }
+        return;
       }
 
       const vfsLink = target.closest<HTMLAnchorElement>('a[data-vfs-href]');

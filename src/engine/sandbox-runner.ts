@@ -278,6 +278,11 @@ export class SandboxRunner {
       blockEl.dataset.editedSource = textarea.value;
     });
 
+    // Automatically expand code block when entering inline edit mode
+    blockEl.classList.remove('is-collapsed');
+    const header = blockEl.querySelector<HTMLElement>('.md-code-header');
+    header?.setAttribute('aria-expanded', 'true');
+
     pre.hidden = true;
     pre.insertAdjacentElement('afterend', textarea);
     editBtn.textContent = '✓ done';

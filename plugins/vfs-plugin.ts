@@ -85,11 +85,15 @@ interface PendingCodeBlock {
   lang: string;
   isLive: boolean;
   isRunnable: boolean;
+  isCollapsed: boolean;
 }
 
 async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
-  const { text, lang, isLive, isRunnable } = block;
+  const { text, lang, isLive, isRunnable, isCollapsed } = block;
   const displayLang = lang || 'text';
+  const lineCount = text.length === 0 ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length;
+  const collapsedCls = isCollapsed ? ' is-collapsed' : '';
+  const expandedAttr = isCollapsed ? 'false' : 'true';
 
   let highlighted: string;
   if (lang && lang !== 'text' && lang !== 'plain' && hljs.getLanguage(lang)) {
@@ -104,9 +108,9 @@ async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
 
   if (!isRunnable) {
     return [
-      `<div class="md-code-block" data-raw-b64="${rawB64}">`,
-      '  <div class="md-code-header">',
-      `    <div class="md-code-meta"><span class="md-code-lang">${escapeHtml(displayLang)}</span></div>`,
+      `<div class="md-code-block${collapsedCls}" data-raw-b64="${rawB64}">`,
+      `  <div class="md-code-header" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to expand/collapse code">`,
+      `    <div class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span><span class="md-code-lines">${lineCount}L</span></div>`,
       '    <div class="md-code-actions">',
       '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
       '    </div>',
@@ -138,9 +142,9 @@ async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
   const runnableKind = isTs ? 'ts' : 'js';
 
   return [
-    `<div class="md-code-block is-runnable${isLive ? ' is-live' : ''}" data-runnable="${runnableKind}" data-live="${isLive ? 'true' : 'false'}" data-raw-b64="${rawB64}" data-compiled-b64="${compiledB64}"${errorAttr}>`,
-    '  <div class="md-code-header">',
-    `    <div class="md-code-meta"><span class="md-code-lang">${escapeHtml(displayLang)}</span>${liveBadge}</div>`,
+    `<div class="md-code-block is-runnable${isLive ? ' is-live' : ''}${collapsedCls}" data-runnable="${runnableKind}" data-live="${isLive ? 'true' : 'false'}" data-raw-b64="${rawB64}" data-compiled-b64="${compiledB64}"${errorAttr}>`,
+    `  <div class="md-code-header" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to expand/collapse code">`,
+    `    <div class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span>${liveBadge}<span class="md-code-lines">${lineCount}L</span></div>`,
     '    <div class="md-code-actions">',
     '      <button class="md-code-btn md-run-btn" type="button" data-action="run" title="Run block (Ctrl+Enter)">&#9654; run</button>',
     '      <button class="md-code-btn md-stop-btn" type="button" data-action="stop" hidden title="Stop &amp; cleanup">&#9632; stop</button>',
@@ -182,6 +186,7 @@ async function compileMarkdown(
         const flags = new Set(tokens.slice(1));
         const isRunnable = RUNNABLE_LANGS.has(primaryLang) && !flags.has('static') && !flags.has('norun');
         const isLive = isRunnable && (flags.has('live') || flags.has('auto'));
+        const isCollapsed = !flags.has('open') && !flags.has('expanded');
         const placeholder = `<!--__VFS_CODE_BLOCK_${blockSeq++}__-->`;
 
         pendingBlocks.push({
@@ -190,6 +195,7 @@ async function compileMarkdown(
           lang: primaryLang,
           isLive,
           isRunnable,
+          isCollapsed,
         });
 
         return placeholder;
