@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <title>visitor@terminal: ~</title>
+  </head>
+  <body>
+    <div id="app">
+      <main id="terminal" class="terminal" role="application" aria-label="Interactive Terminal"></main>
+      <div id="html-viewer" class="html-viewer" hidden aria-hidden="true">
+        <header class="viewer-bar">
+          <button id="viewer-back" class="viewer-back" type="button" title="Return to Terminal (Esc)">
+            <span class="viewer-arrow">&larr;</span> terminal
+          </button>
+          <span id="viewer-path" class="viewer-path"></span>
+          <span class="viewer-hint">ESC to exit</span>
+        </header>
+        <iframe
+          id="viewer-frame"
+          class="viewer-frame"
+          sandbox="allow-scripts allow-forms allow-popups allow-modals"
+          title="HTML Document Viewer"
+        ></iframe>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
