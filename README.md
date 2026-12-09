@@ -15,7 +15,7 @@
   - 支持在 `.md` 顶部 YAML Frontmatter 声明 `ascii` 效果，`cat` 时先播放 `ascii.rest` 艺术字（或动态 ASCII 场景），随后再展开渲染 Markdown 正文（任意按键可立即跳过等待）。
 - **HTML 自动路由**：`cat xxx.html` 自动以 `#/view/<path>` Hash 路由切换至全屏内联预览，`ESC`、返回按钮或浏览器后退均可无缝回到终端。
 - **桌面级动效浮动窗口**：玻璃拟态窗口、主题联动氛围背景、5 套内置配色（`tokyo-night` / `catppuccin` / `gruvbox` / `dracula` / `phosphor`）、标题栏拖拽、右下角缩放、最小化收纳至底部 Dock、双击标题栏最大化。
-- **打字机与自动演示模式 (`AutoPilot`)**：开机 MOTD 打字机输出；终端空闲且鼠标静止 ~2.5s（或输入 `auto`）自动演练随机敲入 → 停顿 ~0.5s → 删除（2–3 次）→ 执行一条 → 每 ~5s 循环，打开 `.html` 后约 5s 自动 `ESC` 退出；任意真实交互立即礼让接管。
+- **打字机与自动演示模式 (`AutoPilot`)**：开机 MOTD 打字机输出；终端空闲、滚动条位于最底部且鼠标静止 ~2.5s（或输入 `auto`）自动演练随机敲入 → 停顿 ~0.5s → 删除（2–3 次）→ 执行一条 → 每 ~5s 循环，打开 `.html` 后约 5s 自动 `ESC` 退出；任意真实交互立即礼让接管。
 - **可执行 Markdown & 小组件 DSL + 无刷新 HMR**：
   - `mds/*.md` 中的 `ts` / `js` 代码块在构建期经 Vite 内置 `esbuild` 预编译（零运行时编译器体积），支持行内 `▶ run` / `■ stop` / `✎ edit`（`Ctrl+Enter` 即时运行）。
   - `pnpm dev` 下修改 `mds/` 文件走自定义 HMR（`vfs:update`），不刷新页面、不丢失历史，就地热替换文档并自动清理旧副作用后重跑代码块。

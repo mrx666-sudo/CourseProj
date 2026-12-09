@@ -37,7 +37,7 @@ cat projects/demo.html
 | 管道与链式命令 | `cat README.md \| grep -i dsl`、`cd projects && ls`、环境变量 `$PWD` / `$?` |
 | 居中阅读与自动清屏 | `cat <md>` 自动清屏居中渲染；支持 Frontmatter `ascii` 先展示 `ascii.rest` 艺术字再展开正文 |
 | 桌面动效窗口 | 拖拽标题栏、右下角缩放、最小化至底部 Dock、双击全屏、5 套主题（`theme list`） |
-| 自动演示模式 | 空闲且鼠标静止 ~2.5s 自动演练，支持 `auto` / `auto off` / `auto status`（HTML 自动 ESC） |
+| 自动演示模式 | 空闲、滚动条在最底部且鼠标静止 ~2.5s 自动演练，支持 `auto` / `auto off` / `auto status`（HTML 自动 ESC） |
 | HTML 自动路由 | `cat xxx.html` 自动进入全屏内联页面，`ESC` 或浏览器后退返回终端 |
 | 可执行 Markdown DSL | 在 `.md` 里用几行 `ts live` / `js` 直接投射小组件（默认折叠源码），支持 `▶ run`、`✎ edit`、`reset` |
 

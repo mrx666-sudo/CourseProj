@@ -32,6 +32,7 @@ function pickRandom<T>(items: readonly T[], exclude?: T): T {
 export interface AutoPilotHooks {
   vfs: VfsApi;
   isPromptEmpty: () => boolean;
+  isAtBottom: () => boolean;
   isBusy: () => boolean;
   isWindowHidden: () => boolean;
   isHtmlViewerActive: () => boolean;
@@ -117,6 +118,12 @@ export class AutoPilot {
     }
   }
 
+  /** Reset idle countdown when the terminal viewport scrolls while not running */
+  notifyScroll(): void {
+    if (this.running || !this.idleEnabled) return;
+    this.scheduleIdleCheck();
+  }
+
   private bindActivityListeners(): void {
     const onUserInteraction = () => {
       if (Date.now() < this.graceUntil) return;
@@ -180,12 +187,13 @@ export class AutoPilot {
       this.idleTimer = null;
       if (!this.idleEnabled || this.running) return;
 
-      // Only auto-start when terminal is idle, visible, not viewing HTML, and prompt is empty
+      // Only auto-start when terminal is idle, visible, scrolled to bottom, not viewing HTML, and prompt is empty
       if (
         this.hooks.isBusy() ||
         this.hooks.isWindowHidden() ||
         this.hooks.isHtmlViewerActive() ||
-        !this.hooks.isPromptEmpty()
+        !this.hooks.isPromptEmpty() ||
+        !this.hooks.isAtBottom()
       ) {
         this.scheduleIdleCheck();
         return;

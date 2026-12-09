@@ -177,6 +177,10 @@ export class TerminalEngine {
     this.autoPilot = new AutoPilot({
       vfs: this.vfs,
       isPromptEmpty: () => this.readline.isEmpty(),
+      isAtBottom: () => {
+        const { scrollTop, clientHeight, scrollHeight } = this.container;
+        return scrollHeight - scrollTop - clientHeight <= 12;
+      },
       isBusy: () => this.isExecuting || this.isBootTyping,
       isWindowHidden: () => this.isWindowHidden?.() ?? false,
       isHtmlViewerActive: () => this.router.active,
@@ -290,6 +294,15 @@ export class TerminalEngine {
   }
 
   private bindContainerEvents(): void {
+    // Reset idle countdown when user scrolls inside the terminal (e.g., dragging scrollbar)
+    this.container.addEventListener(
+      'scroll',
+      () => {
+        this.autoPilot.notifyScroll();
+      },
+      { passive: true },
+    );
+
     // Click anywhere on terminal to focus input (unless selecting text or clicking interactive elements)
     this.container.addEventListener('mouseup', (e) => {
       if (this.router.active) return;
