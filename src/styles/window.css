@@ -1,0 +1,597 @@
+/* ==========================================================================
+   HTMLTerminal — Desktop Stage, Ambient Backdrop & Animated Floating Window
+   ========================================================================== */
+
+:root,
+[data-theme='tokyo-night'] {
+  --stage-bg: #0a0c14;
+  --orb-1: rgba(122, 162, 247, 0.22);
+  --orb-2: rgba(187, 154, 247, 0.16);
+  --grid-dot: rgba(192, 202, 245, 0.08);
+  --window-bg: rgba(19, 21, 31, 0.88);
+  --chrome-bg: rgba(14, 16, 25, 0.92);
+  --chrome-border: rgba(192, 202, 245, 0.09);
+  --window-glow: rgba(122, 162, 247, 0.14);
+}
+
+[data-theme='catppuccin'] {
+  --stage-bg: #11111b;
+  --orb-1: rgba(137, 180, 250, 0.22);
+  --orb-2: rgba(148, 226, 213, 0.16);
+  --grid-dot: rgba(205, 214, 244, 0.08);
+  --window-bg: rgba(30, 30, 46, 0.9);
+  --chrome-bg: rgba(24, 24, 37, 0.94);
+  --chrome-border: rgba(205, 214, 244, 0.1);
+  --window-glow: rgba(203, 166, 247, 0.14);
+}
+
+[data-theme='gruvbox'] {
+  --stage-bg: #121415;
+  --orb-1: rgba(250, 189, 47, 0.18);
+  --orb-2: rgba(131, 165, 152, 0.16);
+  --grid-dot: rgba(235, 219, 178, 0.08);
+  --window-bg: rgba(29, 32, 33, 0.92);
+  --chrome-bg: rgba(20, 22, 23, 0.95);
+  --chrome-border: rgba(235, 219, 178, 0.1);
+  --window-glow: rgba(250, 189, 47, 0.11);
+}
+
+[data-theme='dracula'] {
+  --stage-bg: #14151e;
+  --orb-1: rgba(189, 147, 249, 0.22);
+  --orb-2: rgba(255, 121, 198, 0.15);
+  --grid-dot: rgba(248, 248, 242, 0.08);
+  --window-bg: rgba(40, 42, 54, 0.9);
+  --chrome-bg: rgba(30, 32, 41, 0.94);
+  --chrome-border: rgba(248, 248, 242, 0.1);
+  --window-glow: rgba(189, 147, 249, 0.16);
+}
+
+[data-theme='phosphor'] {
+  --stage-bg: #020402;
+  --orb-1: rgba(51, 255, 102, 0.14);
+  --orb-2: rgba(51, 255, 204, 0.09);
+  --grid-dot: rgba(51, 255, 102, 0.1);
+  --window-bg: rgba(8, 11, 8, 0.92);
+  --chrome-bg: rgba(4, 7, 4, 0.96);
+  --chrome-border: rgba(51, 255, 102, 0.2);
+  --window-glow: rgba(51, 255, 102, 0.18);
+}
+
+/* Desktop stage container */
+.desktop-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--stage-bg);
+  overflow: hidden;
+  transition: background-color 0.45s ease;
+}
+
+/* Ambient drifting backdrop */
+.desktop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.backdrop-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  will-change: transform;
+  transition: background 0.55s ease;
+}
+
+.backdrop-orb-1 {
+  top: -14%;
+  left: 8%;
+  width: 52vw;
+  height: 52vw;
+  max-width: 680px;
+  max-height: 680px;
+  background: radial-gradient(circle, var(--orb-1) 0%, transparent 70%);
+  animation: orb-drift-1 22s ease-in-out infinite alternate;
+}
+
+.backdrop-orb-2 {
+  right: 4%;
+  bottom: -18%;
+  width: 48vw;
+  height: 48vw;
+  max-width: 640px;
+  max-height: 640px;
+  background: radial-gradient(circle, var(--orb-2) 0%, transparent 70%);
+  animation: orb-drift-2 27s ease-in-out infinite alternate;
+}
+
+.backdrop-grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, #000 35%, transparent 100%);
+}
+
+[data-theme='phosphor'] .backdrop-grid {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(51, 255, 102, 0.03) 0px,
+      rgba(51, 255, 102, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(var(--grid-dot) 1px, transparent 1px);
+}
+
+@keyframes orb-drift-1 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(6vw, 5vh, 0) scale(1.1);
+  }
+}
+
+@keyframes orb-drift-2 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-5vw, -6vh, 0) scale(1.08);
+  }
+}
+
+/* ==========================================================================
+   Animated Floating Terminal Window
+   ========================================================================== */
+
+.term-window {
+  --win-x: 0px;
+  --win-y: 0px;
+
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 92vw);
+  height: min(650px, 84vh);
+  background: var(--window-bg);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.56),
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset,
+    0 0 42px -12px var(--window-glow);
+  overflow: hidden;
+  transform: translate3d(var(--win-x), var(--win-y), 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.34s ease,
+    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s ease,
+    background-color 0.35s ease,
+    border-color 0.35s ease;
+}
+
+/* Entrance spring state */
+.term-window.is-entering {
+  opacity: 0;
+  transform: translate3d(var(--win-x), calc(var(--win-y) + 26px), 0) scale(0.955);
+}
+
+/* Direct pointer manipulation: 120fps zero-lag tracking */
+.term-window.is-dragging {
+  transition: none !important;
+  user-select: none;
+  box-shadow:
+    0 36px 96px rgba(0, 0, 0, 0.65),
+    0 12px 30px rgba(0, 0, 0, 0.4),
+    0 0 0 1px var(--accent) inset,
+    0 0 54px -10px var(--window-glow);
+}
+
+/* Fullscreen / Maximized morph */
+.term-window.is-maximized {
+  width: 100vw !important;
+  height: 100vh !important;
+  border-radius: 0;
+  border-color: transparent;
+  transform: translate3d(0, 0, 0) scale(1);
+  box-shadow: none;
+}
+
+/* Minimized glide-to-dock animation */
+.term-window.is-minimized {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 42vh, 0) scale(0.54);
+}
+
+/* Closed scale-fade animation */
+.term-window.is-closed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(var(--win-x), calc(var(--win-y) + 12px), 0) scale(0.92);
+}
+
+/* Titlebar */
+.window-titlebar {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  user-select: none;
+  cursor: grab;
+  transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.term-window.is-dragging .window-titlebar {
+  cursor: grabbing;
+}
+
+.term-window.is-maximized .window-titlebar {
+  cursor: default;
+}
+
+/* Traffic light buttons */
+.window-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.win-btn:hover {
+  transform: scale(1.1);
+}
+
+.win-btn:active {
+  transform: scale(0.92);
+}
+
+.win-btn-close {
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+.win-btn-min {
+  background: #febc2e;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+.win-btn-max {
+  background: #28c840;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+.win-glyph {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.62);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.window-controls:hover .win-glyph,
+.win-btn:focus-visible .win-glyph {
+  opacity: 1;
+}
+
+/* Center window title */
+.window-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.window-icon {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+
+.window-title {
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 42vw;
+}
+
+/* Right theme pill */
+.window-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.window-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  color: var(--fg-muted);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.window-pill:hover {
+  color: var(--fg-bright);
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.window-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+/* Inside window: terminal viewport fills middle space cleanly */
+.term-window .terminal {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  background: transparent;
+}
+
+/* Slim bottom statusbar */
+.window-statusbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 28px;
+  padding: 0 14px;
+  background: var(--chrome-bg);
+  border-top: 1px solid var(--chrome-border);
+  font-size: 11px;
+  user-select: none;
+  transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.status-left,
+.status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.status-badge {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--cursor-fg);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: background-color 0.25s ease;
+}
+
+.status-badge.is-error {
+  background: var(--red);
+}
+
+.status-cwd {
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-muted,
+.status-hint {
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+/* Corner resize handle */
+.window-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 20;
+}
+
+.window-resize-handle::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--fg-muted);
+  border-bottom: 1.5px solid var(--fg-muted);
+  opacity: 0.38;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.window-resize-handle:hover::after {
+  opacity: 0.9;
+  border-color: var(--accent);
+}
+
+.term-window.is-maximized .window-resize-handle {
+  display: none;
+}
+
+/* ==========================================================================
+   Floating Dock Pill (Minimized / Closed State)
+   ========================================================================== */
+
+.desktop-dock {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--chrome-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  color: var(--fg-bright);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.52),
+    0 0 28px -8px var(--window-glow);
+  transform: translate3d(-50%, 0, 0);
+  animation: dock-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.desktop-dock[hidden] {
+  display: none;
+}
+
+.desktop-dock:hover {
+  transform: translate3d(-50%, -3px, 0);
+  border-color: var(--accent);
+  box-shadow:
+    0 22px 52px rgba(0, 0, 0, 0.6),
+    0 0 34px -6px var(--window-glow);
+}
+
+.desktop-dock:active {
+  transform: translate3d(-50%, 0, 0) scale(0.97);
+}
+
+.dock-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 10px var(--green);
+  animation: dock-pulse 2.2s ease-in-out infinite;
+}
+
+.dock-icon {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.dock-kbd {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+@keyframes dock-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 24px, 0) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes dock-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+/* ==========================================================================
+   Responsive & Reduced Motion
+   ========================================================================== */
+
+@media (max-width: 680px) {
+  .term-window {
+    width: calc(100vw - 16px) !important;
+    height: calc(100vh - 16px) !important;
+    border-radius: 12px;
+  }
+
+  .window-titlebar {
+    height: 36px;
+    padding: 0 10px;
+    cursor: default;
+  }
+
+  .window-pill {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+
+  .status-hint,
+  .window-resize-handle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop-orb,
+  .dock-dot,
+  .desktop-dock {
+    animation: none !important;
+  }
+
+  .term-window {
+    transition: opacity 0.15s ease !important;
+  }
+}

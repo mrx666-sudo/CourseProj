@@ -35,11 +35,22 @@ function safeStorageSet(key: string, value: string): void {
   }
 }
 
+export interface TerminalStatusInfo {
+  user: string;
+  host: string;
+  cwd: string;
+  itemCount: number;
+  theme: string;
+  exitCode: number;
+}
+
 export interface TerminalEngineOptions {
   container: HTMLElement;
   vfsRoot: VfsDir;
   buildTime: string;
   config?: Partial<TerminalConfig>;
+  onStatusChange?: (info: TerminalStatusInfo) => void;
+  isWindowHidden?: () => boolean;
 }
 
 export class TerminalEngine {
@@ -50,6 +61,8 @@ export class TerminalEngine {
   private readonly readline: Readline;
   private readonly config: TerminalConfig;
   private readonly buildTime: string;
+  private readonly onStatusChange?: (info: TerminalStatusInfo) => void;
+  private readonly isWindowHidden?: () => boolean;
 
   private readonly commands = new Map<string, CommandDefinition>();
   private readonly primaryCommands: CommandDefinition[] = [];
@@ -61,6 +74,8 @@ export class TerminalEngine {
   constructor(options: TerminalEngineOptions) {
     this.container = options.container;
     this.buildTime = options.buildTime;
+    this.onStatusChange = options.onStatusChange;
+    this.isWindowHidden = options.isWindowHidden;
     this.config = {
       user: options.config?.user ?? 'visitor',
       host: options.config?.host ?? 'terminal',
@@ -98,6 +113,7 @@ export class TerminalEngine {
       onInterrupt: (currentLine) => {
         this.appendPromptEcho(`${currentLine}^C`);
         this.lastExitCode = 130;
+        this.emitStatus();
         this.scrollToBottom();
       },
       onClear: () => {
@@ -118,11 +134,49 @@ export class TerminalEngine {
     this.bindContainerEvents();
     this.printMotd();
     this.updateTitle();
+    this.emitStatus();
     this.router.initFromHash();
 
     if (!this.router.active) {
       this.readline.focus();
     }
+  }
+
+  focus(): void {
+    if (!this.router.active) {
+      this.readline.focus();
+    }
+  }
+
+  blur(): void {
+    this.readline.blur();
+  }
+
+  isHtmlViewerActive(): boolean {
+    return this.router.active;
+  }
+
+  cycleTheme(): string {
+    const idx = AVAILABLE_THEMES.indexOf(this.currentTheme as (typeof AVAILABLE_THEMES)[number]);
+    const next = AVAILABLE_THEMES[(idx + 1) % AVAILABLE_THEMES.length];
+    this.setTheme(next);
+    return next;
+  }
+
+  getStatus(): TerminalStatusInfo {
+    const entries = this.vfs.listDir(this.vfs.cwd, false) ?? [];
+    return {
+      user: this.config.user,
+      host: this.config.host,
+      cwd: this.vfs.cwd,
+      itemCount: entries.length,
+      theme: this.currentTheme,
+      exitCode: this.lastExitCode,
+    };
+  }
+
+  private emitStatus(): void {
+    this.onStatusChange?.(this.getStatus());
   }
 
   registerCommand(cmd: CommandDefinition): void {
@@ -184,7 +238,7 @@ export class TerminalEngine {
 
     // Global keydown: refocus terminal if user starts typing anywhere outside HTML viewer
     window.addEventListener('keydown', (e) => {
-      if (this.router.active) return;
+      if (this.router.active || this.isWindowHidden?.()) return;
       if (e.metaKey || e.altKey) return;
       const active = document.activeElement;
       if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
@@ -352,8 +406,9 @@ export class TerminalEngine {
       this.readline.setVisible(true);
       this.readline.refreshPrompt();
       this.updateTitle();
+      this.emitStatus();
       this.scrollToBottom();
-      if (!this.router.active) {
+      if (!this.router.active && !this.isWindowHidden?.()) {
         this.readline.focus();
       }
     }
@@ -513,6 +568,7 @@ export class TerminalEngine {
     this.currentTheme = theme;
     this.applyTheme(theme);
     safeStorageSet(STORAGE_THEME_KEY, theme);
+    this.emitStatus();
     return true;
   }
 
