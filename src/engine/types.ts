@@ -27,6 +27,11 @@ export interface TerminalConfig {
   defaultTheme: string;
 }
 
+export interface AutoPilotStatus {
+  running: boolean;
+  idleEnabled: boolean;
+}
+
 export interface CommandContext {
   args: string[];
   rawCommand: string;
@@ -46,6 +51,11 @@ export interface CommandContext {
   clear: () => void;
   clearHistory: () => void;
   openHtml: (file: VfsFile) => void;
+  closeHtml: () => void;
+  getAutoPilotStatus: () => AutoPilotStatus;
+  startAutoPilot: () => void;
+  stopAutoPilot: () => void;
+  setAutoPilotIdleEnabled: (enabled: boolean) => void;
   getTheme: () => string;
   setTheme: (theme: string) => boolean;
   listThemes: () => string[];

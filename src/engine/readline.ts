@@ -117,6 +117,23 @@ export class Readline {
     return this.buffer;
   }
 
+  isEmpty(): boolean {
+    return this.buffer.length === 0 && !this.searchMode;
+  }
+
+  /** Programmatically update the prompt buffer (used by typewriter / AutoPilot) */
+  setProgrammaticBuffer(text: string): void {
+    this.exitSearchMode();
+    this.historyIndex = -1;
+    this.draftBuffer = '';
+    this.lastTabKey = '';
+    this.buffer = text;
+    this.cursor = text.length;
+    this.markTyping();
+    this.render();
+    this.hooks.onScrollToBottom();
+  }
+
   resetLine(): void {
     this.buffer = '';
     this.cursor = 0;

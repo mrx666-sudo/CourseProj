@@ -704,6 +704,50 @@ function createHistoryCommand(): CommandDefinition {
   };
 }
 
+function createAutoCommand(): CommandDefinition {
+  const subcommands = ['start', 'stop', 'on', 'off', 'status'];
+  return {
+    name: 'auto',
+    summary: 'Start or configure auto-typing demo mode',
+    usage: 'auto [start | stop | on | off | status]',
+    execute(ctx) {
+      const action = (ctx.args[0] ?? 'start').toLowerCase();
+      switch (action) {
+        case 'start': {
+          ctx.writeln('Auto-typing demo started (move mouse or press any key to take control).', 'term-accent');
+          ctx.startAutoPilot();
+          return 0;
+        }
+        case 'stop':
+        case 'off': {
+          ctx.setAutoPilotIdleEnabled(false);
+          ctx.writeln('Auto-typing disabled. Run "auto" or "auto on" to re-enable.', 'term-muted');
+          return 0;
+        }
+        case 'on': {
+          ctx.setAutoPilotIdleEnabled(true);
+          ctx.writeln('Idle auto-typing enabled (~2.5s idle with mouse still).', 'term-accent');
+          return 0;
+        }
+        case 'status': {
+          const st = ctx.getAutoPilotStatus();
+          ctx.writeln(
+            `auto: ${st.running ? 'running' : 'idle'} (idle-trigger: ${st.idleEnabled ? 'on' : 'off'})`,
+          );
+          return 0;
+        }
+        default: {
+          ctx.writeError(`auto: unknown subcommand '${action}'. Usage: auto [start | stop | on | off | status]`);
+          return 1;
+        }
+      }
+    },
+    complete({ current }) {
+      return subcommands.filter((s) => s.startsWith(current));
+    },
+  };
+}
+
 function createThemeCommand(): CommandDefinition {
   return {
     name: 'theme',
@@ -891,6 +935,7 @@ export function createBuiltinCommands(): CommandDefinition[] {
     createEchoCommand(),
     createClearCommand(),
     createHistoryCommand(),
+    createAutoCommand(),
     createThemeCommand(),
     createHelpCommand(),
     ...createMetaCommands(),

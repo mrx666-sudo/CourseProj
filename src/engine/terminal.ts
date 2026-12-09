@@ -1,3 +1,4 @@
+import { AutoPilot } from './autopilot';
 import { createBuiltinCommands } from './commands';
 import { HtmlRouter } from './html-router';
 import { parseCommandLine } from './parser';
@@ -42,6 +43,7 @@ export interface TerminalStatusInfo {
   itemCount: number;
   theme: string;
   exitCode: number;
+  autoRunning: boolean;
 }
 
 export interface TerminalEngineOptions {
@@ -59,6 +61,7 @@ export class TerminalEngine {
   private readonly vfs: VirtualFileSystem;
   private readonly router: HtmlRouter;
   private readonly readline: Readline;
+  private readonly autoPilot: AutoPilot;
   private readonly config: TerminalConfig;
   private readonly buildTime: string;
   private readonly onStatusChange?: (info: TerminalStatusInfo) => void;
@@ -70,6 +73,8 @@ export class TerminalEngine {
   private lastExitCode = 0;
   private currentTheme: string;
   private isExecuting = false;
+  private isBootTyping = false;
+  private skipBootTyping: (() => void) | null = null;
 
   constructor(options: TerminalEngineOptions) {
     this.container = options.container;
@@ -103,6 +108,9 @@ export class TerminalEngine {
         this.updateTitle();
         this.readline.focus();
       },
+      onUserInteract: () => {
+        this.autoPilot.notifyActivity();
+      },
     });
 
     // Readline prompt & input controller
@@ -130,6 +138,19 @@ export class TerminalEngine {
     });
 
     this.container.appendChild(this.readline.element);
+
+    this.autoPilot = new AutoPilot({
+      vfs: this.vfs,
+      isPromptEmpty: () => this.readline.isEmpty(),
+      isBusy: () => this.isExecuting || this.isBootTyping,
+      isWindowHidden: () => this.isWindowHidden?.() ?? false,
+      isHtmlViewerActive: () => this.router.active,
+      setPromptBuffer: (text) => this.readline.setProgrammaticBuffer(text),
+      getPromptBuffer: () => this.readline.getBuffer(),
+      executeCommand: (cmd) => this.executeInput(cmd, { fromAuto: true }),
+      closeHtmlViewer: () => this.router.close(),
+      onRunningChange: () => this.emitStatus(),
+    });
 
     this.bindContainerEvents();
     this.printMotd();
@@ -172,6 +193,7 @@ export class TerminalEngine {
       itemCount: entries.length,
       theme: this.currentTheme,
       exitCode: this.lastExitCode,
+      autoRunning: this.autoPilot.getStatus().running,
     };
   }
 
@@ -236,8 +258,11 @@ export class TerminalEngine {
       }
     });
 
-    // Global keydown: refocus terminal if user starts typing anywhere outside HTML viewer
+    // Global keydown: skip boot MOTD typewriter or refocus terminal on typing
     window.addEventListener('keydown', (e) => {
+      if (this.skipBootTyping) {
+        this.skipBootTyping();
+      }
       if (this.router.active || this.isWindowHidden?.()) return;
       if (e.metaKey || e.altKey) return;
       const active = document.activeElement;
@@ -254,13 +279,67 @@ export class TerminalEngine {
 
   private printMotd(): void {
     const buildDate = this.buildTime.replace('T', ' ').slice(0, 19) + ' UTC';
-    const html = [
-      `<div class="motd">`,
-      `  <div class="motd-line">HTMLTerminal 1.0.0-singlefile (tty1) <span class="term-muted">built ${escapeHtml(buildDate)}</span></div>`,
-      `  <div class="motd-line term-muted">Type <span class="term-accent">ls</span> to browse, <span class="term-accent">cat README.md</span> to read, or <span class="term-accent">help</span> for commands &amp; shortcuts.</div>`,
-      `</div>`,
+    const line1Plain = `HTMLTerminal 1.0.0-singlefile (tty1) built ${buildDate}`;
+    const line2Plain = `Type ls to browse, cat README.md to read, auto for demo, or help for commands.`;
+
+    const finalHtml = [
+      `<div class="motd-line">HTMLTerminal 1.0.0-singlefile (tty1) <span class="term-muted">built ${escapeHtml(buildDate)}</span></div>`,
+      `<div class="motd-line term-muted">Type <span class="term-accent">ls</span> to browse, <span class="term-accent">cat README.md</span> to read, <span class="term-accent">auto</span> for demo, or <span class="term-accent">help</span> for commands.</div>`,
     ].join('');
-    this.appendHtmlBlock(html);
+
+    const motdEl = document.createElement('div');
+    motdEl.className = 'term-block motd';
+
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      motdEl.innerHTML = finalHtml;
+      this.outputEl.appendChild(motdEl);
+      return;
+    }
+
+    const line1El = document.createElement('div');
+    line1El.className = 'motd-line';
+    const line2El = document.createElement('div');
+    line2El.className = 'motd-line term-muted';
+    motdEl.append(line1El, line2El);
+    this.outputEl.appendChild(motdEl);
+
+    this.isBootTyping = true;
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const finishImmediately = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      motdEl.innerHTML = finalHtml;
+      this.isBootTyping = false;
+      this.skipBootTyping = null;
+      this.scrollToBottom();
+    };
+
+    this.skipBootTyping = finishImmediately;
+
+    let idx1 = 0;
+    let idx2 = 0;
+    const step = () => {
+      if (cancelled) return;
+      if (idx1 < line1Plain.length) {
+        idx1 = Math.min(line1Plain.length, idx1 + 2);
+        line1El.textContent = line1Plain.slice(0, idx1);
+        timerId = window.setTimeout(step, 18);
+        return;
+      }
+      if (idx2 < line2Plain.length) {
+        idx2 = Math.min(line2Plain.length, idx2 + 2);
+        line2El.textContent = line2Plain.slice(0, idx2);
+        timerId = window.setTimeout(step, 16);
+        return;
+      }
+      finishImmediately();
+    };
+
+    timerId = window.setTimeout(step, 140);
   }
 
   private renderPromptHtml(): string {
@@ -287,7 +366,10 @@ export class TerminalEngine {
     };
   }
 
-  private async executeInput(rawInput: string): Promise<void> {
+  private async executeInput(rawInput: string, options: { fromAuto?: boolean } = {}): Promise<void> {
+    if (this.skipBootTyping) {
+      this.skipBootTyping();
+    }
     const trimmed = rawInput.trim();
     this.appendPromptEcho(rawInput);
 
@@ -296,7 +378,10 @@ export class TerminalEngine {
       return;
     }
 
-    this.pushHistory(trimmed);
+    if (!options.fromAuto) {
+      this.pushHistory(trimmed);
+      this.autoPilot.notifyActivity();
+    }
 
     const parsed = parseCommandLine(trimmed, this.getEnv());
     if (parsed.error) {
@@ -388,6 +473,11 @@ export class TerminalEngine {
             clear: () => this.clearScreen(),
             clearHistory: () => this.clearHistory(),
             openHtml: (file) => this.router.open(file),
+            closeHtml: () => this.router.close(),
+            getAutoPilotStatus: () => this.autoPilot.getStatus(),
+            startAutoPilot: () => this.autoPilot.startManual(),
+            stopAutoPilot: () => this.autoPilot.stop(true),
+            setAutoPilotIdleEnabled: (enabled) => this.autoPilot.setIdleEnabled(enabled),
             getTheme: () => this.currentTheme,
             setTheme: (theme) => this.setTheme(theme),
             listThemes: () => [...AVAILABLE_THEMES],

@@ -7,6 +7,7 @@ export interface WindowStatusSnapshot {
   itemCount: number;
   theme: string;
   exitCode: number;
+  autoRunning: boolean;
 }
 
 export interface WindowManagerHooks {
@@ -28,6 +29,7 @@ export class WindowManager {
   private readonly statusModeEl: HTMLElement;
   private readonly statusCwdEl: HTMLElement;
   private readonly statusCountEl: HTMLElement;
+  private readonly statusHintEl: HTMLElement | null;
   private readonly dockEl: HTMLButtonElement;
   private readonly dockLabelEl: HTMLElement;
   private readonly resizeHandle: HTMLElement;
@@ -62,6 +64,7 @@ export class WindowManager {
     this.statusModeEl = getEl('status-mode');
     this.statusCwdEl = getEl('status-cwd');
     this.statusCountEl = getEl('status-count');
+    this.statusHintEl = document.querySelector('.status-hint');
     this.dockEl = getEl('desktop-dock');
     this.dockLabelEl = getEl('dock-label');
     this.resizeHandle = getEl('win-resize');
@@ -80,7 +83,14 @@ export class WindowManager {
     this.themeLabelEl.textContent = snapshot.theme;
     this.statusCwdEl.textContent = snapshot.cwd;
     this.statusCountEl.textContent = `${snapshot.itemCount} item${snapshot.itemCount === 1 ? '' : 's'}`;
-    this.statusModeEl.classList.toggle('is-error', snapshot.exitCode !== 0);
+    this.statusModeEl.textContent = snapshot.autoRunning ? 'AUTO' : 'htmlsh';
+    this.statusModeEl.classList.toggle('is-auto', snapshot.autoRunning);
+    this.statusModeEl.classList.toggle('is-error', !snapshot.autoRunning && snapshot.exitCode !== 0);
+    if (this.statusHintEl) {
+      this.statusHintEl.textContent = snapshot.autoRunning
+        ? '自动演示中 · 移动鼠标或按键接管'
+        : 'Tab补全 · Ctrl+R搜索 · help';
+    }
 
     if (this.state === 'minimized') {
       this.dockLabelEl.textContent = `${snapshot.user}@${snapshot.host}: ${snapshot.cwd}`;

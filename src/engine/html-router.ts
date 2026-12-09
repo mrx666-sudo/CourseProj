@@ -4,6 +4,7 @@ const HASH_PREFIX = '#/view/';
 
 export interface HtmlRouterCallbacks {
   onClose?: () => void;
+  onUserInteract?: () => void;
 }
 
 export class HtmlRouter {
@@ -43,8 +44,11 @@ export class HtmlRouter {
       }
     });
     window.addEventListener('message', (e) => {
-      if (this.isOpen && e.source === this.frame.contentWindow && e.data === 'htmlterminal:close') {
+      if (!this.isOpen || e.source !== this.frame.contentWindow) return;
+      if (e.data === 'htmlterminal:close') {
         this.close();
+      } else if (e.data === 'htmlterminal:interact') {
+        this.callbacks.onUserInteract?.();
       }
     });
   }
@@ -111,7 +115,7 @@ export class HtmlRouter {
     document.body.classList.add('viewer-open');
     document.title = `${file.name} — HTMLTerminal`;
 
-    const escBridge = `<script>window.addEventListener('keydown',function(e){if(e.key==='Escape'){window.parent.postMessage('htmlterminal:close','*');}});</script>`;
+    const escBridge = `<script>(function(){var notified=false;function notify(){if(!notified){notified=true;window.parent.postMessage('htmlterminal:interact','*');}}window.addEventListener('keydown',function(e){if(e.key==='Escape'){window.parent.postMessage('htmlterminal:close','*');}else{notify();}});window.addEventListener('pointerdown',notify,{passive:true});window.addEventListener('wheel',notify,{passive:true});})();</script>`;
     const htmlWithBridge = /<\/body>/i.test(file.raw)
       ? file.raw.replace(/<\/body>/i, `${escBridge}</body>`)
       : `${file.raw}${escBridge}`;

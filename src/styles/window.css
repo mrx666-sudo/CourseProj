@@ -417,6 +417,22 @@
   background: var(--red);
 }
 
+.status-badge.is-auto {
+  background: var(--green);
+  box-shadow: 0 0 12px -2px var(--green);
+  animation: auto-badge-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes auto-badge-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
 .status-cwd {
   color: var(--fg);
   font-weight: 500;
