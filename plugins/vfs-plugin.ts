@@ -111,7 +111,7 @@ interface PendingCodeBlock {
 }
 
 async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
-  const { text, lang, isLive, isRunnable, isCollapsed } = block;
+  const { text, lang, isRunnable, isCollapsed } = block;
   const displayLang = lang || 'text';
   const lineCount = text.length === 0 ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length;
   const collapsedCls = isCollapsed ? ' is-collapsed' : '';
@@ -130,12 +130,12 @@ async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
 
   if (!isRunnable) {
     return [
-      `<div class="md-code-block${collapsedCls}" data-raw-b64="${rawB64}">`,
-      `  <div class="md-code-header" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to expand/collapse code">`,
-      `    <div class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span><span class="md-code-lines">${lineCount}L</span></div>`,
-      '    <div class="md-code-actions">',
+      `<div class="md-code-block is-static${collapsedCls}" data-raw-b64="${rawB64}">`,
+      `  <div class="md-code-bar" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to expand/collapse code">`,
+      `    <span class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span><span class="md-code-lines">${lineCount}L</span></span>`,
+      '    <span class="md-code-actions">',
       '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
-      '    </div>',
+      '    </span>',
       '  </div>',
       `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
       '</div>',
@@ -160,23 +160,20 @@ async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
 
   const compiledB64 = toBase64(compiledJs);
   const errorAttr = compileError ? ` data-compile-error="${escapeHtml(compileError)}"` : '';
-  const liveBadge = isLive ? '<span class="md-live-badge">LIVE</span>' : '';
   const runnableKind = isTs ? 'ts' : 'js';
 
   return [
-    `<div class="md-code-block is-runnable${isLive ? ' is-live' : ''}${collapsedCls}" data-runnable="${runnableKind}" data-live="${isLive ? 'true' : 'false'}" data-raw-b64="${rawB64}" data-compiled-b64="${compiledB64}"${errorAttr}>`,
-    `  <div class="md-code-header" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to expand/collapse code">`,
-    `    <div class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span>${liveBadge}<span class="md-code-lines">${lineCount}L</span></div>`,
-    '    <div class="md-code-actions">',
-    '      <button class="md-code-btn md-run-btn" type="button" data-action="run" title="Run block (Ctrl+Enter)">&#9654; run</button>',
-    '      <button class="md-code-btn md-stop-btn" type="button" data-action="stop" hidden title="Stop &amp; cleanup">&#9632; stop</button>',
-    '      <button class="md-code-btn md-edit-btn" type="button" data-action="edit" title="Edit code inline">&#9998; edit</button>',
-    '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
-    '    </div>',
-    '  </div>',
-    `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
+    `<div class="md-code-block is-runnable${collapsedCls}" data-runnable="${runnableKind}" data-raw-b64="${rawB64}" data-compiled-b64="${compiledB64}"${errorAttr}>`,
     '  <div class="md-run-mount" hidden></div>',
     '  <div class="md-run-output" hidden></div>',
+    `  <div class="md-code-bar" role="button" tabindex="0" aria-expanded="${expandedAttr}" title="Click to view source">`,
+    `    <span class="md-code-meta"><span class="md-code-chevron" aria-hidden="true">&#9656;</span><span class="md-code-lang">${escapeHtml(displayLang)}</span><span class="md-code-lines">${lineCount}L</span></span>`,
+    '    <span class="md-code-actions">',
+    '      <button class="md-code-btn md-edit-btn" type="button" data-action="edit" title="Edit code (Ctrl+Enter to apply)">edit</button>',
+    '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
+    '    </span>',
+    '  </div>',
+    `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
     '</div>',
   ].join('\n');
 }

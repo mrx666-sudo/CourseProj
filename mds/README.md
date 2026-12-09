@@ -39,7 +39,7 @@ cat projects/demo.html
 | 桌面动效窗口 | 拖拽标题栏、右下角缩放、最小化至底部 Dock、双击全屏、5 套主题（`theme list`） |
 | 自动演示模式 | 空闲、滚动条在最底部且鼠标静止 ~2.5s 自动演练，支持 `auto` / `auto off` / `auto status`（HTML 自动 ESC） |
 | HTML 自动路由 | `cat xxx.html` 自动进入全屏内联页面，`ESC` 或浏览器后退返回终端 |
-| 可执行 Markdown DSL | 在 `.md` 里用几行 `ts live` / `js` 直接投射小组件（默认折叠源码），支持 `▶ run`、`✎ edit`、`reset` |
+| 可执行 Markdown DSL | `.md` 中的 `ts` / `js` 默认直接运行并无框展示小组件，源码默认折叠、点击可展开与 `edit` 热重跑，`reset` 复原 |
 
 ## Live 小组件 DSL 速查
 

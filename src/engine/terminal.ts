@@ -307,7 +307,7 @@ export class TerminalEngine {
     this.container.addEventListener('mouseup', (e) => {
       if (this.router.active) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('a, button, textarea, input, select, .md-code-header, .md-run-mount')) return;
+      if (target?.closest('a, button, textarea, input, select, .md-code-bar, .md-run-mount')) return;
       const selection = window.getSelection()?.toString();
       if (selection && selection.length > 0) return;
       this.readline.focus();
@@ -342,28 +342,18 @@ export class TerminalEngine {
           return;
         }
 
-        if (action === 'run') {
-          void this.sandbox.runBlock(blockEl);
-          return;
-        }
-
-        if (action === 'stop') {
-          this.sandbox.stopBlock(blockEl);
-          return;
-        }
-
         if (action === 'edit') {
           this.sandbox.toggleEdit(blockEl);
           return;
         }
       }
 
-      const codeHeader = target.closest<HTMLElement>('.md-code-header');
-      if (codeHeader) {
-        const blockEl = codeHeader.closest<HTMLElement>('.md-code-block');
+      const codeBar = target.closest<HTMLElement>('.md-code-bar');
+      if (codeBar) {
+        const blockEl = codeBar.closest<HTMLElement>('.md-code-block');
         if (blockEl) {
           const isCollapsed = blockEl.classList.toggle('is-collapsed');
-          codeHeader.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+          codeBar.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
         }
         return;
       }

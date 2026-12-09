@@ -188,8 +188,8 @@ export class SandboxRunner {
   }
 
   hydrateArticle(articleEl: HTMLElement): void {
-    const liveBlocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block[data-live="true"]');
-    liveBlocks.forEach((block) => {
+    const blocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block.is-runnable');
+    blocks.forEach((block) => {
       void this.runBlock(block);
     });
   }
@@ -223,12 +223,10 @@ export class SandboxRunner {
     return indices;
   }
 
-  hydrateAfterHmr(articleEl: HTMLElement, previouslyRunningIndices: Set<number>): void {
+  hydrateAfterHmr(articleEl: HTMLElement, _previouslyRunningIndices?: Set<number>): void {
     const blocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block.is-runnable');
-    blocks.forEach((block, idx) => {
-      if (block.getAttribute('data-live') === 'true' || previouslyRunningIndices.has(idx)) {
-        void this.runBlock(block);
-      }
+    blocks.forEach((block) => {
+      void this.runBlock(block);
     });
   }
 
@@ -246,8 +244,9 @@ export class SandboxRunner {
       }
       existingEditor.remove();
       pre.hidden = false;
-      editBtn.textContent = '✎ edit';
+      editBtn.textContent = 'edit';
       editBtn.classList.remove('is-active');
+      void this.runBlock(blockEl);
       return;
     }
 
@@ -285,12 +284,12 @@ export class SandboxRunner {
 
     // Automatically expand code block when entering inline edit mode
     blockEl.classList.remove('is-collapsed');
-    const header = blockEl.querySelector<HTMLElement>('.md-code-header');
-    header?.setAttribute('aria-expanded', 'true');
+    const bar = blockEl.querySelector<HTMLElement>('.md-code-bar');
+    bar?.setAttribute('aria-expanded', 'true');
 
     pre.hidden = true;
     pre.insertAdjacentElement('afterend', textarea);
-    editBtn.textContent = '✓ done';
+    editBtn.textContent = 'done';
     editBtn.classList.add('is-active');
     textarea.focus();
   }
@@ -309,10 +308,6 @@ export class SandboxRunner {
     }
 
     blockEl.classList.remove('is-running');
-    const stopBtn = blockEl.querySelector<HTMLButtonElement>('button[data-action="stop"]');
-    const runBtn = blockEl.querySelector<HTMLButtonElement>('button[data-action="run"]');
-    if (stopBtn) stopBtn.hidden = true;
-    if (runBtn) runBtn.textContent = '▶ run';
 
     const mountEl = blockEl.querySelector<HTMLElement>('.md-run-mount');
     if (mountEl) {
@@ -326,8 +321,6 @@ export class SandboxRunner {
 
     const outputEl = blockEl.querySelector<HTMLElement>('.md-run-output');
     const mountEl = blockEl.querySelector<HTMLElement>('.md-run-mount');
-    const stopBtn = blockEl.querySelector<HTMLButtonElement>('button[data-action="stop"]');
-    const runBtn = blockEl.querySelector<HTMLButtonElement>('button[data-action="run"]');
     if (!outputEl || !mountEl) return;
 
     outputEl.innerHTML = '';
@@ -359,8 +352,6 @@ export class SandboxRunner {
     };
     this.activeRuns.set(blockEl, run);
     blockEl.classList.add('is-running');
-    if (stopBtn) stopBtn.hidden = false;
-    if (runBtn) runBtn.textContent = '↺ rerun';
 
     const isCurrent = () => this.activeRuns.get(blockEl)?.runId === runId;
 
@@ -985,14 +976,12 @@ export class SandboxRunner {
       if (!run.hasPersistentResources) {
         this.activeRuns.delete(blockEl);
         blockEl.classList.remove('is-running');
-        if (stopBtn) stopBtn.hidden = true;
       }
     } catch (err) {
       if (!isCurrent()) return;
       this.appendOutputLine(outputEl, formatLogArg(err), 'error');
       this.activeRuns.delete(blockEl);
       blockEl.classList.remove('is-running');
-      if (stopBtn) stopBtn.hidden = true;
     }
   }
 
