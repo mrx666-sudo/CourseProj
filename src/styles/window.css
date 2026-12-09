@@ -444,6 +444,71 @@
   pointer-events: none;
 }
 
+/* Floating desktop toast triggered by term.toast(...) */
+.stage-toast {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  z-index: 60;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--chrome-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--accent);
+  color: var(--fg-bright);
+  font-size: 12px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.5),
+    0 0 24px -6px var(--window-glow);
+  transform: translate3d(-50%, 0, 0);
+  animation: toast-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  pointer-events: none;
+}
+
+.stage-toast.is-leaving {
+  opacity: 0;
+  transform: translate3d(-50%, -10px, 0);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, -14px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+/* Subtle ambient desktop banner triggered by term.banner(...) */
+.stage-banner {
+  position: fixed;
+  top: 18px;
+  left: 24px;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  animation: md-reveal 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage-banner-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.stage-banner-sub {
+  font-size: 11px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+
 .term-window.fx-shake {
   animation: win-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }

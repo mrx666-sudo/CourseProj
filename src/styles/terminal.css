@@ -660,6 +660,186 @@ body,
   content: '';
 }
 
+/* Live SDK widgets mounted inside Markdown code blocks */
+.live-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: linear-gradient(135deg, rgba(122, 162, 247, 0.08), rgba(187, 154, 247, 0.04));
+  animation: md-reveal 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.live-profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.live-profile-name {
+  font-size: 1.18em;
+  font-weight: 700;
+  color: var(--fg-bright);
+  letter-spacing: 0.01em;
+}
+
+.live-profile-role {
+  font-size: 0.88em;
+  color: var(--accent);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+}
+
+.live-profile-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+}
+
+.live-profile-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(158, 206, 106, 0.35);
+  background: rgba(158, 206, 106, 0.1);
+  color: var(--green);
+}
+
+.live-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+.live-profile-loc {
+  color: var(--fg-muted);
+}
+
+.live-profile-bio {
+  margin: 0 !important;
+  color: var(--fg);
+  font-size: 0.94em;
+}
+
+.live-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.live-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-code);
+  color: var(--cyan);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+}
+
+.live-profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.live-link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg-bright) !important;
+  text-decoration: none !important;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.live-link-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent) !important;
+  transform: translateY(-1px);
+}
+
+.live-link-btn.is-cmd {
+  color: var(--green) !important;
+  border-color: rgba(158, 206, 106, 0.35);
+}
+
+.live-link-btn.is-cmd:hover {
+  border-color: var(--green);
+  color: var(--fg-bright) !important;
+}
+
+/* Live skill bars */
+.live-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+}
+
+.live-skill-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) 1fr 38px;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-skill-name {
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-skill-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.live-skill-fill {
+  height: 100%;
+  width: var(--pct);
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  transform-origin: left center;
+  animation: skill-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.live-skill-pct {
+  color: var(--fg-muted);
+  text-align: right;
+  font-size: 11px;
+}
+
+@keyframes skill-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 .md-pre {
   margin: 0;
   padding: 10px 12px;

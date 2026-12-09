@@ -18,6 +18,22 @@ export interface StageCanvasHandle {
   onResize: (cb: (width: number, height: number) => void) => void;
 }
 
+export interface ProfileLink {
+  label: string;
+  url?: string;
+  cmd?: string;
+}
+
+export interface ProfileData {
+  name: string;
+  role?: string;
+  bio?: string;
+  status?: string;
+  location?: string;
+  tags?: string[];
+  links?: ProfileLink[];
+}
+
 export interface TermBlockApi {
   exec: (cmd: string) => Promise<void>;
   theme: (name: string) => boolean;
@@ -26,6 +42,10 @@ export interface TermBlockApi {
   html: (html: string) => void;
   title: (text: string) => void;
   css: (cssText: string) => HTMLStyleElement;
+  toast: (message: string, durationMs?: number) => void;
+  banner: (headline: string, subtitle?: string) => void;
+  profile: (data: ProfileData) => HTMLElement;
+  skills: (items: Array<[string, number]>) => HTMLElement;
   window: {
     shake: () => void;
     glitch: () => void;
@@ -37,6 +57,11 @@ export interface TermBlockApi {
   stage: {
     canvas: (opts?: { zIndex?: number }) => StageCanvasHandle;
     overlay: (opts?: { zIndex?: number }) => HTMLDivElement;
+  };
+  fx: {
+    stars: (opts?: { count?: number; interactive?: boolean }) => void;
+    matrix: (opts?: { speed?: number; opacity?: number }) => void;
+    confetti: (opts?: { count?: number }) => void;
   };
   interval: (fn: () => void, ms: number) => number;
   timeout: (fn: () => void, ms: number) => number;
@@ -59,6 +84,14 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as
   ...args: string[]
 ) => (...values: unknown[]) => Promise<unknown>;
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function decodeBase64Utf8(b64: string): string {
   if (!b64) return '';
   const binary = window.atob(b64);
@@ -75,26 +108,19 @@ export function decodeBase64Utf8(b64: string): string {
  * build-time esbuild output).
  */
 function stripSimpleTypeScript(code: string): string {
-  return (
-    code
-      // Remove top-level interface / type alias blocks
-      .replace(/^\s*(?:export\s+)?interface\s+\w+(?:<[^>]*>)?\s*\{[\s\S]*?^\s*\}\s*$/gm, '')
-      .replace(/^\s*(?:export\s+)?type\s+\w+(?:<[^>]*>)?\s*=\s*[^;]+;\s*$/gm, '')
-      // Remove `as Type` assertions
-      .replace(/\s+as\s+[A-Za-z_][\w.<>[\]|&\s]*(?=[;,\)\]\}\n])/g, '')
-      // Remove simple variable type annotations: `const x: Foo =`
-      .replace(
-        /\b(const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*[=;,\)])/g,
-        '$1 $2',
-      )
-      // Remove simple function parameter type annotations: `(a: string, b: number)`
-      .replace(
-        /([(,]\s*[A-Za-z_$][\w$]*\??)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*[,)=])/g,
-        '$1',
-      )
-      // Remove simple return type annotations before `{` or `=>`
-      .replace(/\)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*(?:\{|=>))/g, ')')
-  );
+  return code
+    .replace(/^\s*(?:export\s+)?interface\s+\w+(?:<[^>]*>)?\s*\{[\s\S]*?^\s*\}\s*$/gm, '')
+    .replace(/^\s*(?:export\s+)?type\s+\w+(?:<[^>]*>)?\s*=\s*[^;]+;\s*$/gm, '')
+    .replace(/\s+as\s+[A-Za-z_][\w.<>[\]|&\s]*(?=[;,\)\]\}\n])/g, '')
+    .replace(
+      /\b(const|let|var)\s+([A-Za-z_$][\w$]*)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*[=;,\)])/g,
+      '$1 $2',
+    )
+    .replace(
+      /([(,]\s*[A-Za-z_$][\w$]*\??)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*[,)=])/g,
+      '$1',
+    )
+    .replace(/\)\s*:\s*[A-Za-z_][\w.<>[\]|&\s]*(?=\s*(?:\{|=>))/g, ')');
 }
 
 function formatLogArg(value: unknown): string {
@@ -125,7 +151,6 @@ export class SandboxRunner {
     return this.activeRuns.size;
   }
 
-  /** Auto-run any `live` blocks inside a newly rendered Markdown article */
   hydrateArticle(articleEl: HTMLElement): void {
     const liveBlocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block[data-live="true"]');
     liveBlocks.forEach((block) => {
@@ -133,13 +158,11 @@ export class SandboxRunner {
     });
   }
 
-  /** Stop all active blocks inside a specific Markdown article */
   cleanupArticle(articleEl: HTMLElement): void {
     const blocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block.is-runnable');
     blocks.forEach((block) => this.stopBlock(block));
   }
 
-  /** Stop all active blocks across the whole terminal */
   stopAll(): number {
     const count = this.activeRuns.size;
     for (const block of Array.from(this.activeRuns.keys())) {
@@ -153,7 +176,6 @@ export class SandboxRunner {
     return this.activeRuns.has(blockEl);
   }
 
-  /** Capture indices of blocks currently running inside an article (for seamless HMR re-run) */
   getRunningBlockIndices(articleEl: HTMLElement): Set<number> {
     const indices = new Set<number>();
     const blocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block.is-runnable');
@@ -165,7 +187,6 @@ export class SandboxRunner {
     return indices;
   }
 
-  /** Hydrate an HMR-replaced article: run all `live` blocks + any blocks that were running before HMR */
   hydrateAfterHmr(articleEl: HTMLElement, previouslyRunningIndices: Set<number>): void {
     const blocks = articleEl.querySelectorAll<HTMLElement>('.md-code-block.is-runnable');
     blocks.forEach((block, idx) => {
@@ -182,7 +203,6 @@ export class SandboxRunner {
 
     const existingEditor = blockEl.querySelector<HTMLTextAreaElement>('.md-code-editor');
     if (existingEditor) {
-      // Save edited text back onto block & close editor
       blockEl.dataset.editedSource = existingEditor.value;
       const codeEl = pre.querySelector('code');
       if (codeEl) {
@@ -203,7 +223,7 @@ export class SandboxRunner {
     textarea.value = currentSource;
     textarea.spellcheck = false;
     textarea.setAttribute('aria-label', 'Edit code block');
-    const lineCount = Math.max(4, Math.min(26, currentSource.split('\n').length + 1));
+    const lineCount = Math.max(3, Math.min(24, currentSource.split('\n').length + 1));
     textarea.rows = lineCount;
 
     textarea.addEventListener('keydown', (e) => {
@@ -261,7 +281,6 @@ export class SandboxRunner {
   }
 
   async runBlock(blockEl: HTMLElement): Promise<void> {
-    // Clean up any previous run on this block
     this.stopBlock(blockEl);
 
     const outputEl = blockEl.querySelector<HTMLElement>('.md-run-output');
@@ -275,7 +294,6 @@ export class SandboxRunner {
     mountEl.innerHTML = '';
     mountEl.hidden = true;
 
-    // Resolve JS source to run
     const lang = blockEl.getAttribute('data-runnable') ?? 'js';
     const editor = blockEl.querySelector<HTMLTextAreaElement>('.md-code-editor');
     const editedSource = editor ? editor.value : blockEl.dataset.editedSource;
@@ -320,7 +338,6 @@ export class SandboxRunner {
       }
     };
 
-    // Intercept console calls for this block
     const sandboxConsole = {
       log: (...args: unknown[]) => {
         if (!isCurrent()) return;
@@ -345,7 +362,74 @@ export class SandboxRunner {
       },
     };
 
-    // Build Intervention SDK
+    const createCanvas = (opts: { zIndex?: number } = {}): StageCanvasHandle => {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'stage-fx-canvas';
+      canvas.style.zIndex = String(opts.zIndex ?? 2);
+      this.stageEl.appendChild(canvas);
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Could not initialize 2D canvas context');
+      }
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      const resizeCallbacks: Array<(w: number, h: number) => void> = [];
+
+      const syncSize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        resizeCallbacks.forEach((cb) => cb(width, height));
+      };
+
+      syncSize();
+      window.addEventListener('resize', syncSize);
+      registerCleanup(() => {
+        window.removeEventListener('resize', syncSize);
+        canvas.remove();
+      }, true);
+
+      return {
+        canvas,
+        ctx,
+        getSize: () => ({ width, height }),
+        onResize: (cb) => {
+          resizeCallbacks.push(cb);
+        },
+      };
+    };
+
+    const managedRaf = (fn: (time: number) => void) => {
+      let active = true;
+      let rafId = 0;
+      const loop = (t: number) => {
+        if (!active || !isCurrent()) return;
+        fn(t);
+        if (active && isCurrent()) {
+          rafId = window.requestAnimationFrame(loop);
+        }
+      };
+      rafId = window.requestAnimationFrame(loop);
+      const cancel = () => {
+        active = false;
+        window.cancelAnimationFrame(rafId);
+      };
+      registerCleanup(cancel, true);
+      return cancel;
+    };
+
+    const managedOn: TermBlockApi['on'] = (target, event, handler, options) => {
+      target.addEventListener(event, handler, options);
+      registerCleanup(() => target.removeEventListener(event, handler, options), true);
+    };
+
     const termApi: TermBlockApi = {
       exec: (cmd) => this.host.execCommand(cmd),
       theme: (name) => this.host.setTheme(name),
@@ -364,6 +448,117 @@ export class SandboxRunner {
         registerCleanup(() => styleEl.remove(), true);
         return styleEl;
       },
+      toast: (message, durationMs = 3400) => {
+        const existing = this.stageEl.querySelector('.stage-toast');
+        existing?.remove();
+
+        const toast = document.createElement('div');
+        toast.className = 'stage-toast';
+        toast.textContent = message;
+        this.stageEl.appendChild(toast);
+
+        const removeToast = () => {
+          toast.classList.add('is-leaving');
+          window.setTimeout(() => toast.remove(), 220);
+        };
+
+        const timerId = window.setTimeout(removeToast, durationMs);
+        registerCleanup(() => {
+          window.clearTimeout(timerId);
+          toast.remove();
+        }, false);
+      },
+      banner: (headline, subtitle) => {
+        const existing = this.stageEl.querySelector('.stage-banner');
+        existing?.remove();
+
+        const bannerEl = document.createElement('div');
+        bannerEl.className = 'stage-banner';
+        bannerEl.innerHTML = [
+          `<div class="stage-banner-title">${escapeHtml(headline)}</div>`,
+          subtitle ? `<div class="stage-banner-sub">${escapeHtml(subtitle)}</div>` : '',
+        ].join('');
+        this.stageEl.appendChild(bannerEl);
+        registerCleanup(() => bannerEl.remove(), true);
+      },
+      profile: (data) => {
+        const card = document.createElement('div');
+        card.className = 'live-profile-card';
+
+        const statusHtml = data.status
+          ? `<span class="live-profile-status"><span class="live-status-dot"></span>${escapeHtml(data.status)}</span>`
+          : '';
+        const locationHtml = data.location
+          ? `<span class="live-profile-loc">${escapeHtml(data.location)}</span>`
+          : '';
+        const tagsHtml = data.tags?.length
+          ? `<div class="live-profile-tags">${data.tags.map((t) => `<span class="live-tag">${escapeHtml(t)}</span>`).join('')}</div>`
+          : '';
+
+        card.innerHTML = [
+          '<div class="live-profile-head">',
+          '  <div class="live-profile-id">',
+          `    <div class="live-profile-name">${escapeHtml(data.name)}</div>`,
+          data.role ? `    <div class="live-profile-role">${escapeHtml(data.role)}</div>` : '',
+          '  </div>',
+          `  <div class="live-profile-meta">${statusHtml}${locationHtml}</div>`,
+          '</div>',
+          data.bio ? `<p class="live-profile-bio">${escapeHtml(data.bio)}</p>` : '',
+          tagsHtml,
+        ].join('');
+
+        if (data.links?.length) {
+          const actions = document.createElement('div');
+          actions.className = 'live-profile-links';
+          for (const link of data.links) {
+            if (link.url) {
+              const a = document.createElement('a');
+              a.className = 'live-link-btn';
+              a.href = link.url;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              a.textContent = `${link.label} ↗`;
+              actions.appendChild(a);
+            } else if (link.cmd) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'live-link-btn is-cmd';
+              btn.textContent = `$ ${link.label}`;
+              btn.addEventListener('click', () => {
+                void this.host.execCommand(link.cmd!);
+              });
+              actions.appendChild(btn);
+            }
+          }
+          card.appendChild(actions);
+        }
+
+        mountEl.appendChild(card);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return card;
+      },
+      skills: (items) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'live-skills';
+
+        for (const [label, rawPct] of items) {
+          const pct = Math.max(0, Math.min(100, Math.round(rawPct)));
+          const row = document.createElement('div');
+          row.className = 'live-skill-row';
+          row.innerHTML = [
+            `<span class="live-skill-name">${escapeHtml(label)}</span>`,
+            `<div class="live-skill-track"><div class="live-skill-fill" style="--pct:${pct}%"></div></div>`,
+            `<span class="live-skill-pct">${pct}%</span>`,
+          ].join('');
+          wrap.appendChild(row);
+        }
+
+        mountEl.appendChild(wrap);
+        mountEl.hidden = false;
+        run.hasPersistentResources = true;
+        return wrap;
+      },
       window: {
         shake: () => this.host.triggerWindowFx('shake'),
         glitch: () => this.host.triggerWindowFx('glitch'),
@@ -373,49 +568,7 @@ export class SandboxRunner {
         reset: () => this.host.resetWindow(),
       },
       stage: {
-        canvas: (opts = {}) => {
-          const canvas = document.createElement('canvas');
-          canvas.className = 'stage-fx-canvas';
-          canvas.style.zIndex = String(opts.zIndex ?? 2);
-          this.stageEl.appendChild(canvas);
-
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            throw new Error('Could not initialize 2D canvas context');
-          }
-
-          let width = window.innerWidth;
-          let height = window.innerHeight;
-          const resizeCallbacks: Array<(w: number, h: number) => void> = [];
-
-          const syncSize = () => {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = Math.floor(width * dpr);
-            canvas.height = Math.floor(height * dpr);
-            canvas.style.width = `${width}px`;
-            canvas.style.height = `${height}px`;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            resizeCallbacks.forEach((cb) => cb(width, height));
-          };
-
-          syncSize();
-          window.addEventListener('resize', syncSize);
-          registerCleanup(() => {
-            window.removeEventListener('resize', syncSize);
-            canvas.remove();
-          }, true);
-
-          return {
-            canvas,
-            ctx,
-            getSize: () => ({ width, height }),
-            onResize: (cb) => {
-              resizeCallbacks.push(cb);
-            },
-          };
-        },
+        canvas: createCanvas,
         overlay: (opts = {}) => {
           const div = document.createElement('div');
           div.className = 'stage-fx-overlay';
@@ -423,6 +576,184 @@ export class SandboxRunner {
           this.stageEl.appendChild(div);
           registerCleanup(() => div.remove(), true);
           return div;
+        },
+      },
+      fx: {
+        stars: (opts = {}) => {
+          const count = Math.max(12, Math.min(140, opts.count ?? 52));
+          const interactive = opts.interactive ?? true;
+          const stage = createCanvas({ zIndex: 2 });
+          const { ctx } = stage;
+          const mouse = { x: -9999, y: -9999 };
+          const nodes: Array<{ x: number; y: number; vx: number; vy: number; r: number }> = [];
+
+          const spawn = (w: number, h: number) => {
+            nodes.length = 0;
+            for (let i = 0; i < count; i++) {
+              nodes.push({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                vx: (Math.random() - 0.5) * 0.55,
+                vy: (Math.random() - 0.5) * 0.55,
+                r: Math.random() * 1.5 + 0.8,
+              });
+            }
+          };
+
+          const size = stage.getSize();
+          spawn(size.width, size.height);
+          stage.onResize(spawn);
+
+          if (interactive) {
+            managedOn(window, 'mousemove', (ev) => {
+              const e = ev as MouseEvent;
+              mouse.x = e.clientX;
+              mouse.y = e.clientY;
+            });
+          }
+
+          managedRaf(() => {
+            const { width, height } = stage.getSize();
+            const accent =
+              getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7aa2f7';
+            ctx.clearRect(0, 0, width, height);
+
+            for (let i = 0; i < nodes.length; i++) {
+              const a = nodes[i];
+              a.x += a.vx;
+              a.y += a.vy;
+              if (a.x < 0 || a.x > width) a.vx *= -1;
+              if (a.y < 0 || a.y > height) a.vy *= -1;
+
+              if (interactive) {
+                const mdx = mouse.x - a.x;
+                const mdy = mouse.y - a.y;
+                const md = Math.hypot(mdx, mdy);
+                if (md < 160 && md > 8) {
+                  a.x += (mdx / md) * 0.45;
+                  a.y += (mdy / md) * 0.45;
+                  ctx.strokeStyle = accent;
+                  ctx.globalAlpha = (1 - md / 160) * 0.42;
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(a.x, a.y);
+                  ctx.lineTo(mouse.x, mouse.y);
+                  ctx.stroke();
+                }
+              }
+
+              for (let j = i + 1; j < nodes.length; j++) {
+                const b = nodes[j];
+                const d = Math.hypot(a.x - b.x, a.y - b.y);
+                if (d < 115) {
+                  ctx.strokeStyle = accent;
+                  ctx.globalAlpha = (1 - d / 115) * 0.2;
+                  ctx.lineWidth = 0.8;
+                  ctx.beginPath();
+                  ctx.moveTo(a.x, a.y);
+                  ctx.lineTo(b.x, b.y);
+                  ctx.stroke();
+                }
+              }
+
+              ctx.fillStyle = accent;
+              ctx.globalAlpha = 0.72;
+              ctx.beginPath();
+              ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          });
+        },
+        matrix: (opts = {}) => {
+          const speed = opts.speed ?? 55;
+          const opacity = opts.opacity ?? 0.32;
+          const stage = createCanvas({ zIndex: 2 });
+          const { ctx } = stage;
+          const chars = '01アイウエオカキクケコサシスセソ<>/{}[]$#';
+          const fontSize = 14;
+          let drops: number[] = [];
+
+          const resetCols = (w: number) => {
+            const cols = Math.ceil(w / fontSize);
+            drops = Array.from({ length: cols }, () => Math.floor(Math.random() * -30));
+          };
+
+          resetCols(stage.getSize().width);
+          stage.onResize((w) => resetCols(w));
+
+          const id = window.setInterval(() => {
+            if (!isCurrent()) return;
+            const { width, height } = stage.getSize();
+            const color =
+              getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#33ff66';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+            ctx.fillRect(0, 0, width, height);
+            ctx.fillStyle = color;
+            ctx.globalAlpha = opacity;
+            ctx.font = `${fontSize}px monospace`;
+
+            for (let i = 0; i < drops.length; i++) {
+              const text = chars[Math.floor(Math.random() * chars.length)];
+              ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+              if (drops[i] * fontSize > height && Math.random() > 0.975) {
+                drops[i] = 0;
+              }
+              drops[i]++;
+            }
+            ctx.globalAlpha = 1;
+          }, speed);
+
+          registerCleanup(() => window.clearInterval(id), true);
+        },
+        confetti: (opts = {}) => {
+          const count = Math.min(140, opts.count ?? 64);
+          const stage = createCanvas({ zIndex: 40 });
+          const { ctx } = stage;
+          const { width, height } = stage.getSize();
+          const palette = ['#7aa2f7', '#9ece6a', '#bb9af7', '#7dcfff', '#e0af68', '#f7768e'];
+          const particles = Array.from({ length: count }, () => {
+            const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+            const velocity = 5 + Math.random() * 8;
+            return {
+              x: width / 2 + (Math.random() - 0.5) * 120,
+              y: height * 0.45,
+              vx: Math.cos(angle) * velocity,
+              vy: Math.sin(angle) * velocity,
+              size: 4 + Math.random() * 4,
+              rot: Math.random() * Math.PI * 2,
+              vr: (Math.random() - 0.5) * 0.25,
+              color: palette[Math.floor(Math.random() * palette.length)],
+              life: 1,
+            };
+          });
+
+          const cancel = managedRaf(() => {
+            const sz = stage.getSize();
+            ctx.clearRect(0, 0, sz.width, sz.height);
+            let alive = 0;
+            for (const p of particles) {
+              if (p.life <= 0) continue;
+              alive++;
+              p.x += p.vx;
+              p.y += p.vy;
+              p.vy += 0.22;
+              p.vx *= 0.99;
+              p.rot += p.vr;
+              p.life -= 0.014;
+              ctx.save();
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot);
+              ctx.globalAlpha = Math.max(0, p.life);
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+              ctx.restore();
+            }
+            if (alive === 0) {
+              cancel();
+              stage.canvas.remove();
+            }
+          });
         },
       },
       interval: (fn, ms) => {
@@ -439,28 +770,8 @@ export class SandboxRunner {
         registerCleanup(() => window.clearTimeout(id), false);
         return id;
       },
-      raf: (fn) => {
-        let active = true;
-        let rafId = 0;
-        const loop = (t: number) => {
-          if (!active || !isCurrent()) return;
-          fn(t);
-          if (active && isCurrent()) {
-            rafId = window.requestAnimationFrame(loop);
-          }
-        };
-        rafId = window.requestAnimationFrame(loop);
-        const cancel = () => {
-          active = false;
-          window.cancelAnimationFrame(rafId);
-        };
-        registerCleanup(cancel, true);
-        return cancel;
-      },
-      on: (target, event, handler, options) => {
-        target.addEventListener(event, handler, options);
-        registerCleanup(() => target.removeEventListener(event, handler, options), true);
-      },
+      raf: managedRaf,
+      on: managedOn,
     };
 
     const onCleanup = (fn: () => void) => registerCleanup(fn, true);
@@ -480,7 +791,6 @@ export class SandboxRunner {
         this.appendOutputLine(outputEl, `← ${formatLogArg(returnVal)}`, 'return');
       }
 
-      // If no persistent resources (timers/canvas/css/mount) were registered, mark as finished cleanly
       if (!run.hasPersistentResources) {
         this.activeRuns.delete(blockEl);
         blockEl.classList.remove('is-running');
@@ -495,7 +805,11 @@ export class SandboxRunner {
     }
   }
 
-  private appendOutputLine(outputEl: HTMLElement, text: string, level: 'log' | 'info' | 'warn' | 'error' | 'return'): void {
+  private appendOutputLine(
+    outputEl: HTMLElement,
+    text: string,
+    level: 'log' | 'info' | 'warn' | 'error' | 'return',
+  ): void {
     outputEl.hidden = false;
     const line = document.createElement('div');
     line.className = `md-run-line is-${level}`;
