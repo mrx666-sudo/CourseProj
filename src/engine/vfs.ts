@@ -1,12 +1,26 @@
 import type { VfsApi, VfsDir, VfsNode } from './types';
 
 export class VirtualFileSystem implements VfsApi {
-  readonly root: VfsDir;
+  private _root: VfsDir;
   private _cwd = '~';
   private _prevCwd = '~';
 
   constructor(root: VfsDir) {
-    this.root = root;
+    this._root = root;
+  }
+
+  get root(): VfsDir {
+    return this._root;
+  }
+
+  replaceRoot(nextRoot: VfsDir): void {
+    this._root = nextRoot;
+    if (!this.getNode(this._cwd)) {
+      this._cwd = '~';
+    }
+    if (!this.getNode(this._prevCwd)) {
+      this._prevCwd = '~';
+    }
   }
 
   get cwd(): string {

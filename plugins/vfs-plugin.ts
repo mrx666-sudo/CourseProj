@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Plugin } from 'vite';
+import { transformWithEsbuild, type Plugin } from 'vite';
 import { Marked } from 'marked';
 import hljs from 'highlight.js';
 
@@ -46,6 +46,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 const IMAGE_EXTS = new Set(Object.keys(MIME_BY_EXT));
+const RUNNABLE_LANGS = new Set(['js', 'javascript', 'ts', 'typescript']);
 
 function escapeHtml(str: string): string {
   return str
@@ -56,6 +57,10 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function toBase64(str: string): string {
+  return Buffer.from(str, 'utf-8').toString('base64');
+}
+
 function isExternalHref(href: string): boolean {
   return /^(https?:|mailto:|tel:|#|javascript:|data:)/i.test(href);
 }
@@ -64,7 +69,6 @@ function inlineLocalImage(href: string, mdFileDir: string, rootAbsDir: string): 
   if (!href || isExternalHref(href)) return href;
   const cleanHref = href.split(/[?#]/)[0];
   const resolved = path.resolve(mdFileDir, decodeURIComponent(cleanHref));
-  // Keep image resolution strictly inside the mds root directory
   if (!resolved.startsWith(rootAbsDir) || !fs.existsSync(resolved)) {
     return href;
   }
@@ -75,8 +79,92 @@ function inlineLocalImage(href: string, mdFileDir: string, rootAbsDir: string): 
   return `data:${mime};base64,${base64}`;
 }
 
-function compileMarkdown(raw: string, mdAbsPath: string, rootAbsDir: string, vfsDirPath: string): string {
+interface PendingCodeBlock {
+  placeholder: string;
+  text: string;
+  lang: string;
+  isLive: boolean;
+  isRunnable: boolean;
+}
+
+async function renderCodeBlockHtml(block: PendingCodeBlock): Promise<string> {
+  const { text, lang, isLive, isRunnable } = block;
+  const displayLang = lang || 'text';
+
+  let highlighted: string;
+  if (lang && lang !== 'text' && lang !== 'plain' && hljs.getLanguage(lang)) {
+    highlighted = hljs.highlight(text, { language: lang }).value;
+  } else if (!lang) {
+    highlighted = escapeHtml(text);
+  } else {
+    highlighted = hljs.highlightAuto(text).value;
+  }
+
+  const rawB64 = toBase64(text);
+
+  if (!isRunnable) {
+    return [
+      `<div class="md-code-block" data-raw-b64="${rawB64}">`,
+      '  <div class="md-code-header">',
+      `    <div class="md-code-meta"><span class="md-code-lang">${escapeHtml(displayLang)}</span></div>`,
+      '    <div class="md-code-actions">',
+      '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
+      '    </div>',
+      '  </div>',
+      `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
+      '</div>',
+    ].join('\n');
+  }
+
+  let compiledJs = text;
+  let compileError = '';
+  const isTs = lang === 'ts' || lang === 'typescript';
+
+  if (isTs) {
+    try {
+      const result = await transformWithEsbuild(text, 'markdown-block.ts', {
+        loader: 'ts',
+        target: 'es2022',
+      });
+      compiledJs = result.code;
+    } catch (err) {
+      compileError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  const compiledB64 = toBase64(compiledJs);
+  const errorAttr = compileError ? ` data-compile-error="${escapeHtml(compileError)}"` : '';
+  const liveBadge = isLive ? '<span class="md-live-badge">LIVE</span>' : '';
+  const runnableKind = isTs ? 'ts' : 'js';
+
+  return [
+    `<div class="md-code-block is-runnable${isLive ? ' is-live' : ''}" data-runnable="${runnableKind}" data-live="${isLive ? 'true' : 'false'}" data-raw-b64="${rawB64}" data-compiled-b64="${compiledB64}"${errorAttr}>`,
+    '  <div class="md-code-header">',
+    `    <div class="md-code-meta"><span class="md-code-lang">${escapeHtml(displayLang)}</span>${liveBadge}</div>`,
+    '    <div class="md-code-actions">',
+    '      <button class="md-code-btn md-run-btn" type="button" data-action="run" title="Run block (Ctrl+Enter)">&#9654; run</button>',
+    '      <button class="md-code-btn md-stop-btn" type="button" data-action="stop" hidden title="Stop &amp; cleanup">&#9632; stop</button>',
+    '      <button class="md-code-btn md-edit-btn" type="button" data-action="edit" title="Edit code inline">&#9998; edit</button>',
+    '      <button class="md-code-btn md-copy-btn" type="button" data-action="copy">copy</button>',
+    '    </div>',
+    '  </div>',
+    `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
+    '  <div class="md-run-mount" hidden></div>',
+    '  <div class="md-run-output" hidden></div>',
+    '</div>',
+  ].join('\n');
+}
+
+async function compileMarkdown(
+  raw: string,
+  mdAbsPath: string,
+  rootAbsDir: string,
+  vfsDirPath: string,
+): Promise<string> {
   const mdFileDir = path.dirname(mdAbsPath);
+  const pendingBlocks: PendingCodeBlock[] = [];
+  let blockSeq = 0;
+
   const marked = new Marked({
     gfm: true,
     breaks: false,
@@ -85,28 +173,26 @@ function compileMarkdown(raw: string, mdAbsPath: string, rootAbsDir: string, vfs
   marked.use({
     renderer: {
       code({ text, lang }) {
-        const cleanLang = (lang || '').trim().split(/\s+/)[0].toLowerCase();
-        let highlighted: string;
-        let displayLang = cleanLang || 'text';
+        const tokens = (lang || '')
+          .trim()
+          .toLowerCase()
+          .split(/\s+/)
+          .filter(Boolean);
+        const primaryLang = tokens[0] || '';
+        const flags = new Set(tokens.slice(1));
+        const isRunnable = RUNNABLE_LANGS.has(primaryLang) && !flags.has('static') && !flags.has('norun');
+        const isLive = isRunnable && (flags.has('live') || flags.has('auto'));
+        const placeholder = `<!--__VFS_CODE_BLOCK_${blockSeq++}__-->`;
 
-        if (cleanLang && cleanLang !== 'text' && cleanLang !== 'plain' && hljs.getLanguage(cleanLang)) {
-          highlighted = hljs.highlight(text, { language: cleanLang }).value;
-        } else if (!cleanLang) {
-          highlighted = escapeHtml(text);
-        } else {
-          highlighted = hljs.highlightAuto(text).value;
-        }
+        pendingBlocks.push({
+          placeholder,
+          text,
+          lang: primaryLang,
+          isLive,
+          isRunnable,
+        });
 
-        const encodedRaw = escapeHtml(text);
-        return [
-          '<div class="md-code-block">',
-          '  <div class="md-code-header">',
-          `    <span class="md-code-lang">${escapeHtml(displayLang)}</span>`,
-          `    <button class="md-copy-btn" type="button" data-copy="${encodedRaw}">copy</button>`,
-          '  </div>',
-          `  <pre class="md-pre"><code class="hljs language-${escapeHtml(displayLang)}">${highlighted}</code></pre>`,
-          '</div>',
-        ].join('\n');
+        return placeholder;
       },
       link({ href, title, tokens }) {
         const text = this.parser.parseInline(tokens);
@@ -115,7 +201,6 @@ function compileMarkdown(raw: string, mdAbsPath: string, rootAbsDir: string, vfs
           const targetAttr = href && /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
           return `<a href="${escapeHtml(href || '#')}"${titleAttr}${targetAttr}>${text}</a>`;
         }
-        // Resolve relative VFS link against current markdown file's virtual directory
         const normalizedTarget = path.posix.normalize(
           href.startsWith('~/')
             ? href
@@ -133,7 +218,16 @@ function compileMarkdown(raw: string, mdAbsPath: string, rootAbsDir: string, vfs
     },
   });
 
-  return marked.parse(raw) as string;
+  let html = marked.parse(raw) as string;
+
+  if (pendingBlocks.length > 0) {
+    const rendered = await Promise.all(pendingBlocks.map((b) => renderCodeBlockHtml(b)));
+    pendingBlocks.forEach((block, i) => {
+      html = html.replace(block.placeholder, () => rendered[i]);
+    });
+  }
+
+  return html;
 }
 
 function classifyKind(fileName: string): 'markdown' | 'html' | 'text' | 'asset' {
@@ -144,7 +238,7 @@ function classifyKind(fileName: string): 'markdown' | 'html' | 'text' | 'asset' 
   return 'text';
 }
 
-function scanDirectory(absDir: string, rootAbsDir: string, vfsPath: string): SerializedVfsDir {
+async function scanDirectory(absDir: string, rootAbsDir: string, vfsPath: string): Promise<SerializedVfsDir> {
   const stat = fs.existsSync(absDir) ? fs.statSync(absDir) : null;
   const dirNode: SerializedVfsDir = {
     type: 'dir',
@@ -167,14 +261,13 @@ function scanDirectory(absDir: string, rootAbsDir: string, vfsPath: string): Ser
     const childVfs = `${vfsPath}/${entry.name}`;
 
     if (entry.isDirectory()) {
-      dirNode.children[entry.name] = scanDirectory(childAbs, rootAbsDir, childVfs);
+      dirNode.children[entry.name] = await scanDirectory(childAbs, rootAbsDir, childVfs);
       continue;
     }
 
     if (!entry.isFile()) continue;
 
     const kind = classifyKind(entry.name);
-    // Standalone image assets are inlined into markdown when referenced; skip listing raw binary images in VFS
     if (kind === 'asset') continue;
 
     const fileStat = fs.statSync(childAbs);
@@ -191,7 +284,7 @@ function scanDirectory(absDir: string, rootAbsDir: string, vfsPath: string): Ser
     };
 
     if (kind === 'markdown') {
-      fileNode.html = compileMarkdown(raw, childAbs, rootAbsDir, vfsPath);
+      fileNode.html = await compileMarkdown(raw, childAbs, rootAbsDir, vfsPath);
     }
 
     dirNode.children[entry.name] = fileNode;
@@ -217,9 +310,9 @@ export function vfsPlugin(options: VfsPluginOptions = {}): Plugin {
       }
       return null;
     },
-    load(id) {
+    async load(id) {
       if (id !== RESOLVED_VIRTUAL_ID) return null;
-      const tree = scanDirectory(mdsAbsPath, mdsAbsPath, '~');
+      const tree = await scanDirectory(mdsAbsPath, mdsAbsPath, '~');
       const buildTime = new Date().toISOString();
       return [
         `export const vfsRoot = ${JSON.stringify(tree)};`,
@@ -228,20 +321,40 @@ export function vfsPlugin(options: VfsPluginOptions = {}): Plugin {
     },
     configureServer(server) {
       server.watcher.add(mdsAbsPath);
-      const handleFsChange = (changedPath: string) => {
+
+      const handleFsChange = async (changedPath: string) => {
         const normalizedChanged = path.resolve(changedPath);
         if (!normalizedChanged.startsWith(mdsAbsPath)) return;
+
         const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
         if (mod) {
           server.moduleGraph.invalidateModule(mod);
         }
-        server.ws.send({ type: 'full-reload' });
+
+        const rel = path.relative(mdsAbsPath, normalizedChanged).split(path.sep).join('/');
+        const changedVfsPath = rel ? `~/${rel}` : '~';
+
+        try {
+          const tree = await scanDirectory(mdsAbsPath, mdsAbsPath, '~');
+          server.ws.send({
+            type: 'custom',
+            event: 'vfs:update',
+            data: {
+              tree,
+              changedPath: changedVfsPath,
+              buildTime: new Date().toISOString(),
+            },
+          });
+        } catch (err) {
+          server.config.logger.error(`[vfs-plugin] Failed to hot-update ${changedVfsPath}: ${String(err)}`);
+        }
       };
-      server.watcher.on('add', handleFsChange);
-      server.watcher.on('change', handleFsChange);
-      server.watcher.on('unlink', handleFsChange);
-      server.watcher.on('addDir', handleFsChange);
-      server.watcher.on('unlinkDir', handleFsChange);
+
+      server.watcher.on('add', (p) => void handleFsChange(p));
+      server.watcher.on('change', (p) => void handleFsChange(p));
+      server.watcher.on('unlink', (p) => void handleFsChange(p));
+      server.watcher.on('addDir', (p) => void handleFsChange(p));
+      server.watcher.on('unlinkDir', (p) => void handleFsChange(p));
     },
   };
 }

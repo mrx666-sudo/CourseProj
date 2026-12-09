@@ -56,6 +56,7 @@ export interface CommandContext {
   startAutoPilot: () => void;
   stopAutoPilot: () => void;
   setAutoPilotIdleEnabled: (enabled: boolean) => void;
+  resetLiveEffects: () => number;
   getTheme: () => string;
   setTheme: (theme: string) => boolean;
   listThemes: () => string[];

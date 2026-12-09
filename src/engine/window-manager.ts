@@ -40,6 +40,9 @@ export class WindowManager {
 
   private state: WindowState = 'normal';
   private prevStateBeforeMin: 'normal' | 'maximized' = 'normal';
+  private titleOverride: string | null = null;
+  private lastDefaultTitle = 'visitor@terminal — ~';
+  private fxTimer: number | null = null;
 
   // Floating offset relative to centered position
   private offsetX = 0;
@@ -79,7 +82,8 @@ export class WindowManager {
   }
 
   updateStatus(snapshot: WindowStatusSnapshot): void {
-    this.titleEl.textContent = `${snapshot.user}@${snapshot.host} — ${snapshot.cwd}`;
+    this.lastDefaultTitle = `${snapshot.user}@${snapshot.host} — ${snapshot.cwd}`;
+    this.titleEl.textContent = this.titleOverride ?? this.lastDefaultTitle;
     this.themeLabelEl.textContent = snapshot.theme;
     this.statusCwdEl.textContent = snapshot.cwd;
     this.statusCountEl.textContent = `${snapshot.itemCount} item${snapshot.itemCount === 1 ? '' : 's'}`;
@@ -97,6 +101,30 @@ export class WindowManager {
     } else if (this.state === 'closed') {
       this.dockLabelEl.textContent = 'Open Terminal';
     }
+  }
+
+  setTitleOverride(title: string | null): void {
+    this.titleOverride = title;
+    this.titleEl.textContent = title ?? this.lastDefaultTitle;
+  }
+
+  triggerFx(fx: 'shake' | 'glitch' | 'pulse'): void {
+    const cls = `fx-${fx}`;
+    this.winEl.classList.remove('fx-shake', 'fx-glitch', 'fx-pulse');
+    // Force reflow so rapid consecutive calls replay the animation cleanly
+    void this.winEl.offsetWidth;
+    this.winEl.classList.add(cls);
+    if (this.fxTimer !== null) {
+      window.clearTimeout(this.fxTimer);
+    }
+    this.fxTimer = window.setTimeout(() => {
+      this.winEl.classList.remove(cls);
+      this.fxTimer = null;
+    }, 650);
+  }
+
+  setMaximized(maximized: boolean): void {
+    this.setState(maximized ? 'maximized' : 'normal');
   }
 
   getState(): WindowState {

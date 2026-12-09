@@ -433,6 +433,97 @@
   }
 }
 
+/* ==========================================================================
+   Stage FX Layers & Window Intervention Animations (for Live Markdown Blocks)
+   ========================================================================== */
+
+.stage-fx-canvas,
+.stage-fx-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.term-window.fx-shake {
+  animation: win-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.term-window.fx-glitch {
+  animation: win-glitch 0.48s steps(2, end);
+}
+
+.term-window.fx-pulse {
+  animation: win-pulse 0.6s ease-out;
+}
+
+@keyframes win-shake {
+  0%,
+  100% {
+    transform: translate3d(var(--win-x), var(--win-y), 0);
+  }
+  15% {
+    transform: translate3d(calc(var(--win-x) - 8px), calc(var(--win-y) + 2px), 0);
+  }
+  30% {
+    transform: translate3d(calc(var(--win-x) + 7px), calc(var(--win-y) - 2px), 0);
+  }
+  45% {
+    transform: translate3d(calc(var(--win-x) - 5px), calc(var(--win-y) + 1px), 0);
+  }
+  65% {
+    transform: translate3d(calc(var(--win-x) + 4px), calc(var(--win-y) - 1px), 0);
+  }
+  82% {
+    transform: translate3d(calc(var(--win-x) - 2px), var(--win-y), 0);
+  }
+}
+
+@keyframes win-glitch {
+  0% {
+    transform: translate3d(var(--win-x), var(--win-y), 0);
+    filter: none;
+  }
+  20% {
+    transform: translate3d(calc(var(--win-x) + 5px), calc(var(--win-y) - 2px), 0) skewX(-1.2deg);
+    filter: hue-rotate(45deg) contrast(1.25);
+  }
+  40% {
+    transform: translate3d(calc(var(--win-x) - 6px), calc(var(--win-y) + 2px), 0) skewX(1.4deg);
+    filter: hue-rotate(-60deg) saturate(1.8);
+  }
+  60% {
+    transform: translate3d(calc(var(--win-x) + 3px), var(--win-y), 0);
+    filter: contrast(1.3) brightness(1.12);
+  }
+  80% {
+    transform: translate3d(calc(var(--win-x) - 2px), calc(var(--win-y) - 1px), 0);
+    filter: hue-rotate(20deg);
+  }
+  100% {
+    transform: translate3d(var(--win-x), var(--win-y), 0);
+    filter: none;
+  }
+}
+
+@keyframes win-pulse {
+  0% {
+    box-shadow:
+      0 28px 80px rgba(0, 0, 0, 0.56),
+      0 0 0 0 var(--accent);
+  }
+  50% {
+    box-shadow:
+      0 28px 80px rgba(0, 0, 0, 0.56),
+      0 0 0 2px var(--accent),
+      0 0 64px -4px var(--accent);
+  }
+  100% {
+    box-shadow:
+      0 28px 80px rgba(0, 0, 0, 0.56),
+      0 0 42px -12px var(--window-glow);
+  }
+}
+
 .status-cwd {
   color: var(--fg);
   font-weight: 500;

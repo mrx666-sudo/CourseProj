@@ -748,6 +748,24 @@ function createAutoCommand(): CommandDefinition {
   };
 }
 
+function createResetCommand(): CommandDefinition {
+  return {
+    name: 'reset',
+    summary: 'Stop all live code blocks and restore default UI/window state',
+    usage: 'reset',
+    execute(ctx) {
+      const stopped = ctx.resetLiveEffects();
+      ctx.writeln(
+        stopped > 0
+          ? `Stopped ${stopped} live code block${stopped === 1 ? '' : 's'} and restored UI.`
+          : 'UI state restored.',
+        'term-accent',
+      );
+      return 0;
+    },
+  };
+}
+
 function createThemeCommand(): CommandDefinition {
   return {
     name: 'theme',
@@ -936,6 +954,7 @@ export function createBuiltinCommands(): CommandDefinition[] {
     createClearCommand(),
     createHistoryCommand(),
     createAutoCommand(),
+    createResetCommand(),
     createThemeCommand(),
     createHelpCommand(),
     ...createMetaCommands(),

@@ -3,6 +3,7 @@ import { createBuiltinCommands } from './commands';
 import { HtmlRouter } from './html-router';
 import { parseCommandLine } from './parser';
 import { Readline, type CompletionResult } from './readline';
+import { decodeBase64Utf8, SandboxRunner } from './sandbox-runner';
 import type { CommandContext, CommandDefinition, TerminalConfig, VfsDir } from './types';
 import { VirtualFileSystem } from './vfs';
 
@@ -46,6 +47,14 @@ export interface TerminalStatusInfo {
   autoRunning: boolean;
 }
 
+export interface TerminalWindowBridge {
+  setTitleOverride: (title: string | null) => void;
+  triggerFx: (fx: 'shake' | 'glitch' | 'pulse') => void;
+  maximize: () => void;
+  restore: () => void;
+  reset: () => void;
+}
+
 export interface TerminalEngineOptions {
   container: HTMLElement;
   vfsRoot: VfsDir;
@@ -53,6 +62,7 @@ export interface TerminalEngineOptions {
   config?: Partial<TerminalConfig>;
   onStatusChange?: (info: TerminalStatusInfo) => void;
   isWindowHidden?: () => boolean;
+  windowBridge?: TerminalWindowBridge;
 }
 
 export class TerminalEngine {
@@ -62,10 +72,12 @@ export class TerminalEngine {
   private readonly router: HtmlRouter;
   private readonly readline: Readline;
   private readonly autoPilot: AutoPilot;
+  private readonly sandbox: SandboxRunner;
   private readonly config: TerminalConfig;
-  private readonly buildTime: string;
+  private buildTime: string;
   private readonly onStatusChange?: (info: TerminalStatusInfo) => void;
   private readonly isWindowHidden?: () => boolean;
+  private readonly windowBridge?: TerminalWindowBridge;
 
   private readonly commands = new Map<string, CommandDefinition>();
   private readonly primaryCommands: CommandDefinition[] = [];
@@ -81,6 +93,7 @@ export class TerminalEngine {
     this.buildTime = options.buildTime;
     this.onStatusChange = options.onStatusChange;
     this.isWindowHidden = options.isWindowHidden;
+    this.windowBridge = options.windowBridge;
     this.config = {
       user: options.config?.user ?? 'visitor',
       host: options.config?.host ?? 'terminal',
@@ -138,6 +151,25 @@ export class TerminalEngine {
     });
 
     this.container.appendChild(this.readline.element);
+
+    this.sandbox = new SandboxRunner({
+      execCommand: (cmd) => this.executeInput(cmd, { fromAuto: true }),
+      setTheme: (theme) => this.setTheme(theme),
+      getThemes: () => [...AVAILABLE_THEMES],
+      printLine: (text, cls) => {
+        this.appendTextLine(text, cls);
+        this.scrollToBottom();
+      },
+      printHtml: (html, cls) => {
+        this.appendHtmlBlock(html, cls);
+        this.scrollToBottom();
+      },
+      setTitleOverride: (title) => this.windowBridge?.setTitleOverride(title),
+      triggerWindowFx: (fx) => this.windowBridge?.triggerFx(fx),
+      maximizeWindow: () => this.windowBridge?.maximize(),
+      restoreWindow: () => this.windowBridge?.restore(),
+      resetWindow: () => this.windowBridge?.reset(),
+    });
 
     this.autoPilot = new AutoPilot({
       vfs: this.vfs,
@@ -216,35 +248,85 @@ export class TerminalEngine {
     await this.executeInput(line);
   }
 
+  /** Zero-reload HMR handler when files inside `mds/` are edited during `pnpm dev` */
+  applyHmrVfsUpdate(tree: VfsDir, changedPath: string, nextBuildTime: string): void {
+    this.vfs.replaceRoot(tree);
+    this.buildTime = nextBuildTime;
+
+    const updatedNode = this.vfs.getNode(changedPath);
+    if (updatedNode && updatedNode.type === 'file' && updatedNode.kind === 'markdown' && updatedNode.html) {
+      const articles = this.outputEl.querySelectorAll<HTMLElement>('article.md-rendered');
+      articles.forEach((article) => {
+        if (article.getAttribute('data-source') !== changedPath) return;
+        const runningIndices = this.sandbox.getRunningBlockIndices(article);
+        this.sandbox.cleanupArticle(article);
+        article.innerHTML = updatedNode.html ?? '';
+        article.classList.remove('is-hmr-flash');
+        void article.offsetWidth;
+        article.classList.add('is-hmr-flash');
+        this.sandbox.hydrateAfterHmr(article, runningIndices);
+      });
+    }
+
+    this.readline.refreshPrompt();
+    this.updateTitle();
+    this.emitStatus();
+  }
+
   private bindContainerEvents(): void {
     // Click anywhere on terminal to focus input (unless selecting text or clicking interactive elements)
     this.container.addEventListener('mouseup', (e) => {
       if (this.router.active) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('a, button')) return;
+      if (target?.closest('a, button, textarea, input, select, .md-run-mount')) return;
       const selection = window.getSelection()?.toString();
       if (selection && selection.length > 0) return;
       this.readline.focus();
     });
 
-    // Delegate clicks on internal Markdown VFS links & code copy buttons
+    // Delegate clicks on runnable code block actions, copy buttons & internal Markdown VFS links
     this.outputEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      const copyBtn = target.closest<HTMLButtonElement>('button[data-copy]');
-      if (copyBtn) {
-        const text = copyBtn.getAttribute('data-copy') ?? '';
-        void navigator.clipboard?.writeText(text).then(() => {
-          const prev = copyBtn.textContent;
-          copyBtn.textContent = 'copied';
-          copyBtn.classList.add('is-copied');
-          window.setTimeout(() => {
-            copyBtn.textContent = prev || 'copy';
-            copyBtn.classList.remove('is-copied');
-          }, 1200);
-        });
-        return;
+      const actionBtn = target.closest<HTMLButtonElement>('button[data-action]');
+      if (actionBtn) {
+        const blockEl = actionBtn.closest<HTMLElement>('.md-code-block');
+        if (!blockEl) return;
+        const action = actionBtn.getAttribute('data-action');
+
+        if (action === 'copy') {
+          const editor = blockEl.querySelector<HTMLTextAreaElement>('.md-code-editor');
+          const text =
+            editor?.value ??
+            blockEl.dataset.editedSource ??
+            decodeBase64Utf8(blockEl.getAttribute('data-raw-b64') ?? '');
+          void navigator.clipboard?.writeText(text).then(() => {
+            const prev = actionBtn.textContent;
+            actionBtn.textContent = 'copied';
+            actionBtn.classList.add('is-copied');
+            window.setTimeout(() => {
+              actionBtn.textContent = prev || 'copy';
+              actionBtn.classList.remove('is-copied');
+            }, 1200);
+          });
+          return;
+        }
+
+        if (action === 'run') {
+          void this.sandbox.runBlock(blockEl);
+          return;
+        }
+
+        if (action === 'stop') {
+          this.sandbox.stopBlock(blockEl);
+          return;
+        }
+
+        if (action === 'edit') {
+          this.sandbox.toggleEdit(blockEl);
+          return;
+        }
       }
 
       const vfsLink = target.closest<HTMLAnchorElement>('a[data-vfs-href]');
@@ -478,6 +560,12 @@ export class TerminalEngine {
             startAutoPilot: () => this.autoPilot.startManual(),
             stopAutoPilot: () => this.autoPilot.stop(true),
             setAutoPilotIdleEnabled: (enabled) => this.autoPilot.setIdleEnabled(enabled),
+            resetLiveEffects: () => {
+              const stopped = this.sandbox.stopAll();
+              this.windowBridge?.reset();
+              this.windowBridge?.setTitleOverride(null);
+              return stopped;
+            },
             getTheme: () => this.currentTheme,
             setTheme: (theme) => this.setTheme(theme),
             listThemes: () => [...AVAILABLE_THEMES],
@@ -600,9 +688,11 @@ export class TerminalEngine {
     wrapper.setAttribute('data-source', sourcePath);
     wrapper.innerHTML = html;
     this.outputEl.appendChild(wrapper);
+    this.sandbox.hydrateArticle(wrapper);
   }
 
   private clearScreen(): void {
+    this.sandbox.stopAll();
     this.outputEl.innerHTML = '';
     this.scrollToBottom();
   }
