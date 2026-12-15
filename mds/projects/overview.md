@@ -23,5 +23,16 @@ term.cards([
       desc:'关于中期项目的感想和其他',
       cmd:'cat ~/projects/MidTermProj/AboutThisProj.md'
   },
+  {
+    title:'中期项目Preview',
+    tag:"md",
+    desc:'实物展示',
+    cmd:'cat ~/projects/MidTermProj/MidTermProjPreview.md'
+  },{
+      title:'关于我',
+    	tag:"md",
+    	desc:'个人信息',
+    	cmd:'cat ~/about.md'
+  }
 ]);
 ```

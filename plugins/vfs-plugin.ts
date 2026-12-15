@@ -65,6 +65,8 @@ const MIME_BY_EXT: Record<string, string> = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
 };
 
 const IMAGE_EXTS = new Set(Object.keys(MIME_BY_EXT));
@@ -87,11 +89,33 @@ function isExternalHref(href: string): boolean {
   return /^(https?:|mailto:|tel:|#|javascript:|data:)/i.test(href);
 }
 
+function isInsideDir(targetPath: string, rootDir: string): boolean {
+  const rel = path.relative(rootDir, targetPath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
 function inlineLocalImage(href: string, mdFileDir: string, rootAbsDir: string): string {
   if (!href || isExternalHref(href)) return href;
-  const cleanHref = href.split(/[?#]/)[0];
-  const resolved = path.resolve(mdFileDir, decodeURIComponent(cleanHref));
-  if (!resolved.startsWith(rootAbsDir) || !fs.existsSync(resolved)) {
+  const cleanHref = href.split(/[?#]/)[0].trim().replace(/\\/g, '/');
+  if (!cleanHref) return href;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(cleanHref);
+  } catch {
+    decoded = cleanHref;
+  }
+
+  let resolved: string;
+  if (decoded.startsWith('~/')) {
+    resolved = path.resolve(rootAbsDir, decoded.slice(2));
+  } else if (decoded.startsWith('/')) {
+    resolved = path.resolve(rootAbsDir, decoded.slice(1));
+  } else {
+    resolved = path.resolve(mdFileDir, decoded);
+  }
+
+  if (!isInsideDir(resolved, rootAbsDir) || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
     return href;
   }
   const ext = path.extname(resolved).toLowerCase();
@@ -239,6 +263,15 @@ async function compileMarkdown(
         const resolvedSrc = inlineLocalImage(href || '', mdFileDir, rootAbsDir);
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
         return `<img src="${escapeHtml(resolvedSrc)}" alt="${escapeHtml(text || '')}"${titleAttr} loading="lazy" />`;
+      },
+      html({ text }) {
+        return text.replace(
+          /(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+)\2/gi,
+          (_m, prefix: string, quote: string, src: string) => {
+            const resolvedSrc = inlineLocalImage(src, mdFileDir, rootAbsDir);
+            return `${prefix}${quote}${escapeHtml(resolvedSrc)}${quote}`;
+          },
+        );
       },
     },
   });
