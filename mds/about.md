@@ -7,35 +7,28 @@ ascii:
   effect: type
   color: ["#7aa2f7", "#bb9af7", "#7dcfff"]
 ---
-
-# about.md
-
-> 静态自我介绍太无聊——下面这几小段 TypeScript 会直接把个人名片、实时时钟与技能条投射到页面上。
-> 代码默认折叠，点击头部即可展开或点 `✎ edit` 现场改写（`Ctrl+Enter` 运行），输入 `reset` 一键复原。
-
 ```ts live
 term.profile({
-  name: 'kkkklooooo',
-  role: 'Systems & Full-Stack Builder',
-  status: 'online · building in public',
-  bio: '喜欢底层系统、嵌入式、编译原理，以及把个人网页做成能跑代码的终端。',
-  tags: ['TypeScript', 'C/C++', 'Rust', 'Embedded', 'CLI'],
+  name: '马睿欣',
+  role: 'Student & Developer',
+  email:"mayy00@qq.com",
+  location:"西南交通大学",
+  bio: '<span style="font-size: 18px; color: #94e2d5;">Interests: </span>Systems, Linux, LLMs, Agents',
+  tags: ['C/C++', 'TTypeScript',"Python" ,'Rust','Go'],
   links: [
-    { label: '查看项目', cmd: 'cd projects && ls' },
-    { label: 'MidTermProj', cmd: 'cat ~/projects/MidTermProj/TokenClawd_Embedded_Project_Log.html' },
-    { label: '快捷键', cmd: 'cat ~/notes/shortcuts.md' },
+    { label: '查看所有项目', cmd: 'cd ~/projects && cat overview.md' },
+    { label: '查看中期项目', cmd: 'cat ~/projects/MidTermProj/TokenClawd_Embedded_Project_Log.html' },
   ],
 });
-term.clock({ label: 'LOCAL', timeZone: 'Asia/Shanghai' });
 term.title('kkkklooooo@terminal — about.md');
 term.fx.stars({ count: 48 });
 ```
 
 ```ts live
 term.skills([
-  ['TypeScript / Web', 92],
-  ['Embedded / C++',   88],
-  ['Systems / Rust',   80],
-  ['CLI & Tooling',    90],
+  ['C/C++', 80],
+  ['TypeScript',   50],
+  ['Python',   40],
+  ['Rust & Go',    20],
 ]);
 ```

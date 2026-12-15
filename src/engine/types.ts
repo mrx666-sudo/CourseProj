@@ -47,6 +47,7 @@ export interface TerminalConfig {
   user: string;
   host: string;
   defaultTheme: string;
+  startupFile?: string;
 }
 
 export interface AutoPilotStatus {

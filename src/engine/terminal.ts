@@ -101,6 +101,7 @@ export class TerminalEngine {
       user: options.config?.user ?? 'visitor',
       host: options.config?.host ?? 'terminal',
       defaultTheme: options.config?.defaultTheme ?? 'tokyo-night',
+      startupFile: options.config?.startupFile,
     };
 
     this.vfs = new VirtualFileSystem(options.vfsRoot);
@@ -192,13 +193,21 @@ export class TerminalEngine {
     });
 
     this.bindContainerEvents();
-    this.printMotd();
     this.updateTitle();
     this.emitStatus();
     this.router.initFromHash();
 
-    if (!this.router.active) {
-      this.readline.focus();
+    const startupPath = this.config.startupFile;
+    const startupNode = startupPath ? this.vfs.getNode(startupPath) : null;
+
+    if (!this.router.active && startupNode && startupNode.type === 'file') {
+      const quoted = /\s/.test(startupNode.path) ? `"${startupNode.path}"` : startupNode.path;
+      void this.executeInput(`cat ${quoted}`, { fromAuto: true });
+    } else {
+      this.printMotd();
+      if (!this.router.active) {
+        this.readline.focus();
+      }
     }
   }
 

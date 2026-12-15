@@ -30,6 +30,7 @@ engine = new TerminalEngine({
     user: 'visitor',
     host: 'terminal',
     defaultTheme: 'tokyo-night',
+    startupFile: '~/projects/overview.md',
   },
   onStatusChange: (info) => windowManager.updateStatus(info),
   isWindowHidden: () => {

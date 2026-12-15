@@ -35,6 +35,7 @@ export interface ProfileData {
   location?: string;
   tags?: string[];
   links?: ProfileLink[];
+  email?: string;
 }
 
 export interface StatItem {
@@ -116,11 +117,14 @@ interface ActiveRun {
   hasPersistentResources: boolean;
 }
 
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
+const AsyncFunction = Object.getPrototypeOf(async function () { }).constructor as new (
   ...args: string[]
 ) => (...values: unknown[]) => Promise<unknown>;
 
 function escapeHtml(str: string): string {
+  if (str.match("[HTML]")) {
+    return str.replace("[HTML]", "");
+  }
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -531,7 +535,7 @@ export class SandboxRunner {
           '<div class="live-profile-head">',
           '  <div class="live-profile-id">',
           `    <div class="live-profile-name">${escapeHtml(data.name)}</div>`,
-          data.role ? `    <div class="live-profile-role">${escapeHtml(data.role)}</div>` : '',
+          data.role ? `    <div class="live-profile-role">${escapeHtml(data.role)} ${data.email?`      <span class="live-profile-role" style="font-size:13px">${escapeHtml(data.email)}</span>`:""}</div>` : '',
           '  </div>',
           `  <div class="live-profile-meta">${statusHtml}${locationHtml}</div>`,
           '</div>',
