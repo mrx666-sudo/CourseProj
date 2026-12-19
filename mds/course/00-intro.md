@@ -23,5 +23,6 @@ ascii:
 term.cards([
   { title: '课程总览', tag: 'INDEX', desc: '返回全部课程列表', cmd: 'cat ~/course/overview.md' },
   { title: '下一节 · 什么是创客', tag: '01', desc: '2026-09-16', cmd: 'cat ~/course/01-maker.md' },
+    {title:'关于我',cmd:'cat ~/about.md'},
 ]);
 ```
