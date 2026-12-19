@@ -30,5 +30,11 @@ term.cards([
     desc: '0~10 节课简要笔记与回顾总览',
     cmd: 'cat ~/course/overview.md',
   },
+    {
+    title: '末期项目',
+    tag: 'Proj',
+    desc: '末期项目简介',
+    cmd: 'cat ~/FinalProj/intro.md',
+  }
 ]);
 ```
