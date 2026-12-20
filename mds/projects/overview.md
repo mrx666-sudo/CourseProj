@@ -34,7 +34,7 @@ term.cards([
     title: '末期项目',
     tag: 'Proj',
     desc: '末期项目简介',
-    cmd: 'cat ~/FinalProj/intro.md',
+    cmd: 'cat ~/projects/FinalProj/intro.md',
   }
 ]);
 ```
